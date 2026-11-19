@@ -50,8 +50,9 @@ class _LoginScreenState extends State<LoginScreen> with BusyStateMixin {
         child: AuthLayout(
           title: 'Welcome back',
           subtitle: 'Log in to continue your career preparation.',
-          footer: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          footer: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text(
                 "Don't have an account?",

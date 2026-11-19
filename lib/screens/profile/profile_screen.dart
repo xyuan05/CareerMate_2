@@ -11,7 +11,33 @@ import '../../core/widgets/page_hero.dart';
 import '../../models/user_profile.dart';
 import '../../providers/app_state.dart';
 
-/// Profile Management Interface (Section 4.8.2 b, FR05).
+/// The editable parts of the profile. Each one is shown as a card and edited on its own.
+enum ProfileSection {
+  personal('Personal information', Icons.badge_outlined, AppColors.resume),
+  education('Education', Icons.school_outlined, AppColors.compatibility),
+  skills('Skills', Icons.bolt_rounded, AppColors.recommendation),
+  experience('Experience', Icons.work_history_outlined, AppColors.interview),
+  interests('Career interests', Icons.interests_outlined, AppColors.info),
+  roles('Preferred job roles', Icons.work_outline_rounded, AppColors.history);
+
+  const ProfileSection(this.title, this.icon, this.color);
+
+  final String title;
+  final IconData icon;
+  final Color color;
+}
+
+const _interestSuggestions = [
+  'Software Development',
+  'Data & Analytics',
+  'Design',
+  'Cybersecurity',
+  'Cloud Computing',
+  'Marketing',
+];
+
+/// Profile Management Interface (Section 4.8.2 b, FR05): view the profile and edit
+/// each section.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -20,61 +46,24 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> with BusyStateMixin {
-  final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _education = TextEditingController();
-  final _experience = TextEditingController();
-  List<String> _skills = [];
-  List<String> _interests = [];
-  List<String> _roles = [];
-  bool _synced = false;
-  late final AppState _app;
-
-  @override
-  void initState() {
-    super.initState();
-    _app = context.read<AppState>();
-    _app.addListener(_syncFromState);
-    _syncFromState();
-  }
-
-  /// The profile loads asynchronously after sign-in; fill the form once it arrives.
-  void _syncFromState() {
-    if (_synced || !_app.profileLoaded) return;
-    _synced = true;
-    final p = _app.profile;
-    _name.text = p.fullName;
-    _education.text = p.education;
-    _experience.text = p.experience;
-    _skills = List.of(p.skills);
-    _interests = List.of(p.careerInterests);
-    _roles = List.of(p.preferredJobRoles);
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _app.removeListener(_syncFromState);
-    _name.dispose();
-    _education.dispose();
-    _experience.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _edit(ProfileSection section) async {
+    final app = context.read<AppState>();
+    final updated = await showModalBottomSheet<UserProfile>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      // Cover the bottom navigation bar so tabs can't be switched mid-edit.
+      useRootNavigator: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (_) => _SectionEditor(section: section, profile: app.profile),
+    );
+    if (updated == null || !mounted) return;
     await runBusy(
       'Saving profile…',
-      () => _app.saveProfile(
-        UserProfile(
-          fullName: _name.text.trim(),
-          education: _education.text.trim(),
-          skills: _skills,
-          experience: _experience.text.trim(),
-          careerInterests: _interests,
-          preferredJobRoles: _roles,
-        ),
-      ),
+      () => app.saveProfile(updated),
       successMessage: 'Profile saved successfully',
     );
   }
@@ -87,7 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> with BusyStateMixin {
       confirmLabel: 'Log out',
       destructive: false,
     );
-    if (ok) await _app.logout();
+    if (ok && mounted) await context.read<AppState>().logout();
   }
 
   Future<void> _deleteAccount() async {
@@ -100,12 +89,14 @@ class _ProfileScreenState extends State<ProfileScreen> with BusyStateMixin {
       confirmLabel: 'Delete account',
     );
     if (!ok || !mounted) return;
-    await runBusy('Deleting account…', _app.deleteAccount, retryable: false);
+    final app = context.read<AppState>();
+    await runBusy('Deleting account…', app.deleteAccount, retryable: false);
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final p = app.profile;
 
     return LoadingOverlay(
       visible: busy,
@@ -125,103 +116,135 @@ class _ProfileScreenState extends State<ProfileScreen> with BusyStateMixin {
               )
             : SafeArea(
                 bottom: false,
-                child: Form(
-                  key: _formKey,
+                child: RefreshIndicator(
+                  onRefresh: app.loadAccount,
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                     children: [
                       const TabTitle(title: 'Profile'),
                       _ProfileHeader(
-                        name: _name.text,
+                        name: p.fullName,
                         email: app.user?.email,
-                        completeness: app.profile.completeness,
+                        completeness: p.completeness,
+                        onEdit: busy
+                            ? null
+                            : () => _edit(ProfileSection.personal),
                       ),
-                      const SizedBox(height: 16),
-                      _Section(
-                        title: 'Personal information',
-                        child: TextFormField(
-                          controller: _name,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Full name',
-                          ),
-                          validator: Validators.fullName,
-                        ),
-                      ),
-                      _Section(
-                        title: 'Education',
-                        child: TextFormField(
-                          controller: _education,
-                          maxLines: 3,
-                          decoration: const InputDecoration(
-                            hintText:
-                                'e.g. Bachelor of Software Engineering, TAR UMT (2026)',
-                          ),
-                        ),
-                      ),
-                      _Section(
-                        title: 'Skills',
-                        child: _ChipEditor(
-                          values: _skills,
-                          suggestions: AppConstants.commonSkills,
-                          hint: 'Add a skill',
-                          onChanged: (v) => setState(() => _skills = v),
-                        ),
-                      ),
-                      _Section(
-                        title: 'Experience',
-                        child: TextFormField(
-                          controller: _experience,
-                          maxLines: 4,
-                          decoration: const InputDecoration(
-                            hintText: 'Internships, part-time work or projects',
-                          ),
-                        ),
-                      ),
-                      _Section(
-                        title: 'Career interests',
-                        child: _ChipEditor(
-                          values: _interests,
-                          suggestions: const [
-                            'Software Development',
-                            'Data & Analytics',
-                            'Design',
-                            'Cybersecurity',
-                            'Cloud Computing',
-                            'Marketing',
+                      const SizedBox(height: 20),
+                      _SectionCard(
+                        section: ProfileSection.personal,
+                        isEmpty: false,
+                        onEdit: busy
+                            ? null
+                            : () => _edit(ProfileSection.personal),
+                        child: Column(
+                          children: [
+                            _InfoRow(
+                              label: 'Full name',
+                              value: p.fullName.isEmpty
+                                  ? 'Not added yet'
+                                  : p.fullName,
+                              muted: p.fullName.isEmpty,
+                            ),
+                            const SizedBox(height: 12),
+                            _InfoRow(
+                              label: 'Email',
+                              value: app.user?.email ?? '-',
+                              trailing: const Tooltip(
+                                message:
+                                    'Your sign-in email cannot be changed here',
+                                child: Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 16,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
                           ],
-                          hint: 'Add a career interest',
-                          onChanged: (v) => setState(() => _interests = v),
                         ),
                       ),
-                      _Section(
-                        title: 'Preferred job roles',
-                        child: _ChipEditor(
-                          values: _roles,
-                          suggestions: AppConstants.defaultJobRoles,
-                          hint: 'Add a job role',
-                          onChanged: (v) => setState(() => _roles = v),
+                      _SectionCard(
+                        section: ProfileSection.education,
+                        isEmpty: p.education.isEmpty,
+                        emptyText:
+                            'Add your degree, institution and graduation year.',
+                        onEdit: busy
+                            ? null
+                            : () => _edit(ProfileSection.education),
+                        child: Text(
+                          p.education,
+                          style: const TextStyle(height: 1.45),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      ElevatedButton(
-                        onPressed: busy ? null : _save,
-                        child: const Text('Save Changes'),
-                      ),
-                      const SizedBox(height: 24),
-                      OutlinedButton.icon(
-                        onPressed: busy ? null : _logout,
-                        icon: const Icon(Icons.logout),
-                        label: const Text('Log out'),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        onPressed: busy ? null : _deleteAccount,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.danger,
+                      _SectionCard(
+                        section: ProfileSection.skills,
+                        isEmpty: p.skills.isEmpty,
+                        emptyText:
+                            'Add skills to get better job-role recommendations.',
+                        onEdit: busy
+                            ? null
+                            : () => _edit(ProfileSection.skills),
+                        child: _ChipList(
+                          values: p.skills,
+                          color: ProfileSection.skills.color,
                         ),
-                        icon: const Icon(Icons.delete_forever_outlined),
-                        label: const Text('Delete account and all data'),
+                      ),
+                      _SectionCard(
+                        section: ProfileSection.experience,
+                        isEmpty: p.experience.isEmpty,
+                        emptyText:
+                            'Add internships, part-time work or projects.',
+                        onEdit: busy
+                            ? null
+                            : () => _edit(ProfileSection.experience),
+                        child: Text(
+                          p.experience,
+                          style: const TextStyle(height: 1.45),
+                        ),
+                      ),
+                      _SectionCard(
+                        section: ProfileSection.interests,
+                        isEmpty: p.careerInterests.isEmpty,
+                        emptyText: 'Add the areas you would like to work in.',
+                        onEdit: busy
+                            ? null
+                            : () => _edit(ProfileSection.interests),
+                        child: _ChipList(
+                          values: p.careerInterests,
+                          color: ProfileSection.interests.color,
+                        ),
+                      ),
+                      _SectionCard(
+                        section: ProfileSection.roles,
+                        isEmpty: p.preferredJobRoles.isEmpty,
+                        emptyText: 'Add job roles you are aiming for.',
+                        onEdit: busy ? null : () => _edit(ProfileSection.roles),
+                        child: _ChipList(
+                          values: p.preferredJobRoles,
+                          color: ProfileSection.roles.color,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const SectionHeader(title: 'Account'),
+                      AppCard(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            _AccountAction(
+                              icon: Icons.logout_rounded,
+                              label: 'Log out',
+                              color: AppColors.text,
+                              onTap: busy ? null : _logout,
+                            ),
+                            const Divider(indent: 64),
+                            _AccountAction(
+                              icon: Icons.delete_forever_outlined,
+                              label: 'Delete account and all data',
+                              color: AppColors.danger,
+                              onTap: busy ? null : _deleteAccount,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -237,11 +260,13 @@ class _ProfileHeader extends StatelessWidget {
     required this.name,
     required this.email,
     required this.completeness,
+    required this.onEdit,
   });
 
   final String name;
   final String? email;
   final double completeness;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -267,27 +292,39 @@ class _ProfileHeader extends StatelessWidget {
                 ).textTheme.headlineSmall?.copyWith(color: AppColors.ink),
               ),
       ),
-      bottom: Row(
+      bottom: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: completeness,
-                minHeight: 6,
-                color: AppColors.primary,
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: completeness,
+                    minHeight: 6,
+                    color: AppColors.primary,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Text(
+                '$percent% complete',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Text(
-            '$percent% complete',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 12.5,
-            ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: onEdit,
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit personal information'),
           ),
         ],
       ),
@@ -295,24 +332,369 @@ class _ProfileHeader extends StatelessWidget {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.section,
+    required this.isEmpty,
+    required this.onEdit,
+    required this.child,
+    this.emptyText = '',
+  });
 
-  final String title;
+  final ProfileSection section;
+  final bool isEmpty;
+  final String emptyText;
+  final VoidCallback? onEdit;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleSmall),
+            Row(
+              children: [
+                IconBadge(icon: section.icon, color: section.color, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    section.title,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: onEdit,
+                  icon: Icon(
+                    isEmpty ? Icons.add_rounded : Icons.edit_outlined,
+                    size: 18,
+                  ),
+                  label: Text(isEmpty ? 'Add' : 'Edit'),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-            child,
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: isEmpty
+                  ? Text(
+                      emptyText,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  : child,
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.muted = false,
+    this.trailing,
+  });
+
+  final String label;
+  final String value;
+  final bool muted;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: textTheme.labelSmall?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: muted ? AppColors.textSecondary : AppColors.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+class _ChipList extends StatelessWidget {
+  const _ChipList({required this.values, required this.color});
+
+  final List<String> values;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final v in values)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Text(
+              v,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _AccountAction extends StatelessWidget {
+  const _AccountAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: IconBadge(icon: icon, color: color, size: 36),
+      title: Text(
+        label,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right_rounded,
+        color: AppColors.textSecondary,
+      ),
+    );
+  }
+}
+
+/// Bottom sheet that edits one profile section and returns the updated profile.
+class _SectionEditor extends StatefulWidget {
+  const _SectionEditor({required this.section, required this.profile});
+
+  final ProfileSection section;
+  final UserProfile profile;
+
+  @override
+  State<_SectionEditor> createState() => _SectionEditorState();
+}
+
+class _SectionEditorState extends State<_SectionEditor> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _text;
+  late List<String> _values;
+
+  ProfileSection get _section => widget.section;
+
+  /// The backend requires a full name, so ask for it with any section until it is set.
+  bool get _needsName =>
+      _section == ProfileSection.personal ||
+      widget.profile.fullName.trim().isEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.profile;
+    _name = TextEditingController(text: p.fullName);
+    _text = TextEditingController(
+      text: switch (_section) {
+        ProfileSection.education => p.education,
+        ProfileSection.experience => p.experience,
+        _ => '',
+      },
+    );
+    _values = List.of(switch (_section) {
+      ProfileSection.skills => p.skills,
+      ProfileSection.interests => p.careerInterests,
+      ProfileSection.roles => p.preferredJobRoles,
+      _ => const <String>[],
+    });
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    var p = widget.profile.copyWith(fullName: _name.text.trim());
+    p = switch (_section) {
+      ProfileSection.personal => p,
+      ProfileSection.education => p.copyWith(education: _text.text.trim()),
+      ProfileSection.experience => p.copyWith(experience: _text.text.trim()),
+      ProfileSection.skills => p.copyWith(skills: _values),
+      ProfileSection.interests => p.copyWith(careerInterests: _values),
+      ProfileSection.roles => p.copyWith(preferredJobRoles: _values),
+    };
+    Navigator.of(context).pop(p);
+  }
+
+  Widget _body() {
+    return switch (_section) {
+      ProfileSection.personal => const SizedBox.shrink(),
+      ProfileSection.education => TextFormField(
+        controller: _text,
+        maxLines: 3,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Education',
+          alignLabelWithHint: true,
+          hintText: 'e.g. Bachelor of Software Engineering, TAR UMT (2026)',
+        ),
+      ),
+      ProfileSection.experience => TextFormField(
+        controller: _text,
+        maxLines: 5,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Experience',
+          alignLabelWithHint: true,
+          hintText: 'Internships, part-time work or projects',
+        ),
+      ),
+      ProfileSection.skills => _ChipEditor(
+        values: _values,
+        suggestions: AppConstants.commonSkills,
+        hint: 'Add a skill',
+        onChanged: (v) => setState(() => _values = v),
+      ),
+      ProfileSection.interests => _ChipEditor(
+        values: _values,
+        suggestions: _interestSuggestions,
+        hint: 'Add a career interest',
+        onChanged: (v) => setState(() => _values = v),
+      ),
+      ProfileSection.roles => _ChipEditor(
+        values: _values,
+        suggestions: AppConstants.defaultJobRoles,
+        hint: 'Add a job role',
+        onChanged: (v) => setState(() => _values = v),
+      ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  IconBadge(
+                    icon: _section.icon,
+                    color: _section.color,
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Edit ${_section.title.toLowerCase()}',
+                      style: textTheme.titleLarge?.copyWith(fontSize: 19),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              if (_needsName) ...[
+                TextFormField(
+                  controller: _name,
+                  autofocus: _section == ProfileSection.personal,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: 'Full name',
+                    prefixIcon: const Icon(Icons.person_outline_rounded),
+                    helperText: _section == ProfileSection.personal
+                        ? null
+                        : 'Your full name is required to save your profile',
+                  ),
+                  validator: Validators.fullName,
+                  onFieldSubmitted: (_) {
+                    if (_section == ProfileSection.personal) _save();
+                  },
+                ),
+                if (_section != ProfileSection.personal)
+                  const SizedBox(height: 16),
+              ],
+              _body(),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _save,
+                child: const Text('Save Changes'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -365,7 +747,7 @@ class _ChipEditorState extends State<_ChipEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.values.isNotEmpty)
+        if (widget.values.isNotEmpty) ...[
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -389,7 +771,8 @@ class _ChipEditorState extends State<_ChipEditor> {
                 )
                 .toList(),
           ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 12),
+        ],
         Row(
           children: [
             Expanded(
@@ -416,7 +799,15 @@ class _ChipEditorState extends State<_ChipEditor> {
           ],
         ),
         if (remaining.isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          Text(
+            'Suggestions',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,

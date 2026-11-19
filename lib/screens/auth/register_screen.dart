@@ -59,8 +59,9 @@ class _RegisterScreenState extends State<RegisterScreen> with BusyStateMixin {
           showBack: true,
           title: 'Create your account',
           subtitle: 'Join CareerMate to start preparing for your career.',
-          footer: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          footer: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text(
                 'Already have an account?',

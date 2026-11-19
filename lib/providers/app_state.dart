@@ -28,6 +28,11 @@ class AppState extends ChangeNotifier {
   final CareerMateService _backend;
   late final StreamSubscription<AuthEvent> _authSub;
 
+  /// Changes only when sign-in state changes (signed in or out, password recovery).
+  /// The router listens to this rather than to every data change, so saving or
+  /// deleting data never re-runs navigation and undoes a pending pop.
+  final authChanges = ValueNotifier<int>(0);
+
   bool authResolved = false;
   AppUser? user;
   bool get isLoggedIn => user != null;
@@ -61,6 +66,7 @@ class AppState extends ChangeNotifier {
     authResolved = true;
     if (changed) _clearUserData();
     notifyListeners();
+    authChanges.value++;
     if (next != null && changed) await loadAccount();
   }
 
@@ -114,6 +120,7 @@ class AppState extends ChangeNotifier {
     await _auth.updatePassword(password);
     passwordRecovery = false;
     notifyListeners();
+    authChanges.value++;
   }
 
   Future<void> logout() => _auth.logout();
@@ -243,6 +250,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _authSub.cancel();
+    authChanges.dispose();
     super.dispose();
   }
 }

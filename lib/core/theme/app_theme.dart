@@ -123,7 +123,7 @@ class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: textTheme.titleLarge?.copyWith(
-          fontSize: 20,
+          fontSize: 18,
           color: AppColors.text,
         ),
       ),

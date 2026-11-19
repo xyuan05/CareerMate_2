@@ -61,7 +61,7 @@ class _CareerMateAppState extends State<CareerMateApp> {
     final appState = context.read<AppState>();
     _router = GoRouter(
       initialLocation: '/splash',
-      refreshListenable: appState,
+      refreshListenable: appState.authChanges,
       redirect: (context, state) => authRedirect(
         authResolved: appState.authResolved,
         loggedIn: appState.isLoggedIn,

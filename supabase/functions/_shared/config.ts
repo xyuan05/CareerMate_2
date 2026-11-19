@@ -1,11 +1,34 @@
 /** Backend configuration. Secrets are set with `supabase secrets set` (Section 4.10.1). */
 export const env = (name: string, fallback = ""): string => Deno.env.get(name) ?? fallback;
 
-/** Secrets pasted into the dashboard sometimes carry spaces, line breaks or quotes. */
-const cleanSecret = (value: string) => value.trim().replace(/^["']|["']$/g, "").trim();
+/**
+ * Secrets pasted into the dashboard sometimes carry spaces, line breaks, quotes or
+ * invisible characters (zero-width spaces, non-breaking spaces, byte-order marks).
+ */
+export const cleanSecret = (value: string) =>
+  value
+    .replace(/[​-‍⁠﻿ ]/g, "")
+    .trim()
+    .replace(/^["'‘’“”]|["'‘’“”]$/g, "")
+    .trim();
+
+/** API keys are plain printable ASCII; anything else cannot be sent in an HTTP header. */
+export const isUsableApiKey = (value: string) => /^[!-~]+$/.test(value);
+
+function openAiKey(): string {
+  const key = cleanSecret(env("OPENAI_API_KEY"));
+  if (key && !isUsableApiKey(key)) {
+    console.error(
+      "OPENAI_API_KEY contains characters that are not allowed in an API key " +
+        "(often a copy-paste artefact). Set the secret again with the plain key.",
+    );
+    return "";
+  }
+  return key;
+}
 
 export const OPENAI = {
-  apiKey: () => cleanSecret(env("OPENAI_API_KEY")),
+  apiKey: openAiKey,
   baseUrl: () => env("OPENAI_BASE_URL", "https://api.openai.com/v1"),
   model: () => env("OPENAI_MODEL", "gpt-4o-mini"),
   sttModel: () => env("OPENAI_STT_MODEL", "whisper-1"),
