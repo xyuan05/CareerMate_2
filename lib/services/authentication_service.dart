@@ -8,10 +8,14 @@ import '../models/app_user.dart';
 enum AuthEventKind { signedIn, signedOut, passwordRecovery, other }
 
 class AuthEvent {
-  const AuthEvent(this.kind, this.user);
+  const AuthEvent(this.kind, this.user, {this.sessionExpired = false});
 
   final AuthEventKind kind;
   final AppUser? user;
+
+  /// The restored session's access token has already expired and must be renewed
+  /// before the backend will accept it.
+  final bool sessionExpired;
 }
 
 /// AuthenticationService (Class Diagram, Section 4.3). Registration, login, logout and
@@ -32,8 +36,23 @@ class AuthenticationService {
       sb.AuthChangeEvent.initialSession => AuthEventKind.signedIn,
       _ => AuthEventKind.other,
     };
-    return AuthEvent(kind, _toAppUser(state.session?.user));
+    return AuthEvent(
+      kind,
+      _toAppUser(state.session?.user),
+      sessionExpired: state.session?.isExpired ?? false,
+    );
   });
+
+  /// Renews the access token with the saved refresh token. Returns false when the
+  /// login can no longer be renewed (it expired or was revoked).
+  Future<bool> refreshSession() async {
+    try {
+      final res = await _auth.refreshSession();
+      return res.session != null;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// FR01. Email confirmation is switched off in Supabase Auth, so the new user is
   /// signed in straight away, the same as after logging in.

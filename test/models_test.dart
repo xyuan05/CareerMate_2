@@ -9,7 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('callable results with Object? keys are converted to JSON maps', () {
-    final Map<Object?, Object?> raw = {'resumeScore': 80, 'strengths': ['a']};
+    final Map<Object?, Object?> raw = {
+      'resumeScore': 80,
+      'strengths': ['a'],
+    };
     final json = asJsonMap(raw);
     expect(json['resumeScore'], 80);
   });
@@ -53,9 +56,15 @@ void main() {
   });
 
   test('profile sufficiency for recommendations', () {
-    expect(const UserProfile(skills: ['SQL']).isSufficientForRecommendations, isFalse);
     expect(
-      const UserProfile(skills: ['SQL'], education: 'BSc').isSufficientForRecommendations,
+      const UserProfile(skills: ['SQL']).isSufficientForRecommendations,
+      isFalse,
+    );
+    expect(
+      const UserProfile(
+        skills: ['SQL'],
+        education: 'BSc',
+      ).isSufficientForRecommendations,
       isTrue,
     );
   });
@@ -86,8 +95,18 @@ void main() {
         'completedAt': '2026-10-11T08:20:00.000Z',
       },
       'questions': [
-        {'questionID': 'q2', 'sessionID': 's1', 'questionText': 'Second?', 'sequenceNumber': 2},
-        {'questionID': 'q1', 'sessionID': 's1', 'questionText': 'First?', 'sequenceNumber': 1},
+        {
+          'questionID': 'q2',
+          'sessionID': 's1',
+          'questionText': 'Second?',
+          'sequenceNumber': 2,
+        },
+        {
+          'questionID': 'q1',
+          'sessionID': 's1',
+          'questionText': 'First?',
+          'sequenceNumber': 1,
+        },
       ],
       'answers': [
         {'answerID': 'a1', 'questionID': 'q1', 'transcript': 'My answer'},
@@ -113,27 +132,30 @@ void main() {
       expect(detail.session.isCompleted, isTrue);
     });
 
-    test('summary favours strengths of high scores and weaknesses of low scores', () {
-      const high = InterviewFeedback(
-        feedbackId: 'f1',
-        answerId: 'a1',
-        answerScore: 90,
-        strengths: ['Great structure'],
-        weaknesses: ['Minor filler words'],
-        suggestions: ['Keep it up'],
-      );
-      const low = InterviewFeedback(
-        feedbackId: 'f2',
-        answerId: 'a2',
-        answerScore: 40,
-        strengths: ['Polite'],
-        weaknesses: ['No example given'],
-        suggestions: ['Add a concrete example'],
-      );
-      final summary = InterviewSummary.fromFeedback([low, high]);
-      expect(summary.strongestAreas.first, 'Great structure');
-      expect(summary.improvementAreas.first, 'No example given');
-      expect(summary.practiceFocus.first, 'Add a concrete example');
-    });
+    test(
+      'summary favours strengths of high scores and weaknesses of low scores',
+      () {
+        const high = InterviewFeedback(
+          feedbackId: 'f1',
+          answerId: 'a1',
+          answerScore: 90,
+          strengths: ['Great structure'],
+          weaknesses: ['Minor filler words'],
+          suggestions: ['Keep it up'],
+        );
+        const low = InterviewFeedback(
+          feedbackId: 'f2',
+          answerId: 'a2',
+          answerScore: 40,
+          strengths: ['Polite'],
+          weaknesses: ['No example given'],
+          suggestions: ['Add a concrete example'],
+        );
+        final summary = InterviewSummary.fromFeedback([low, high]);
+        expect(summary.strongestAreas.first, 'Great structure');
+        expect(summary.improvementAreas.first, 'No example given');
+        expect(summary.practiceFocus.first, 'Add a concrete example');
+      },
+    );
   });
 }

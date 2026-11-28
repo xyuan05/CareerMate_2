@@ -23,6 +23,10 @@ class CareerMateService {
 
   final sb.FunctionsClient _functions;
 
+  /// Called when the backend rejects the request because the login is no longer
+  /// valid (HTTP 401), so the app can sign out instead of showing errors forever.
+  void Function()? onUnauthenticated;
+
   /// AI requests normally finish within 30 s (NFR02); allow extra time for slow networks.
   static const _aiTimeout = Duration(seconds: 70);
   static const _defaultTimeout = Duration(seconds: 30);
@@ -42,7 +46,9 @@ class CareerMateService {
       final body = res.data;
       return body is Map ? body['result'] : null;
     } catch (e) {
-      throw AppException.from(e);
+      final error = AppException.from(e);
+      if (error.reason == 'unauthenticated') onUnauthenticated?.call();
+      throw error;
     }
   }
 
@@ -57,6 +63,21 @@ class CareerMateService {
       UserProfile.fromJson(
         asJsonMap(await _call('updateUserProfile', profile.toJson())),
       );
+
+  Future<UserProfile> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async => UserProfile.fromJson(
+    asJsonMap(
+      await _call('uploadProfilePhoto', {
+        'contentBase64': base64Encode(bytes),
+        'mimeType': mimeType,
+      }, const Duration(seconds: 60)),
+    ),
+  );
+
+  Future<UserProfile> removeProfilePhoto() async =>
+      UserProfile.fromJson(asJsonMap(await _call('removeProfilePhoto')));
 
   Future<void> deleteAccount() async {
     await _call('deleteAccount', null, const Duration(seconds: 120));

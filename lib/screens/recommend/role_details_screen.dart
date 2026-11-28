@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_photo.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/widgets/ai_disclaimer.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/result_sections.dart';
@@ -24,12 +26,16 @@ class RoleDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Role details')),
-      body: RecommendationDetailsView(
-        recommendation: args.recommendation,
-        label: args.label,
-      ),
+    return ImmersivePage(
+      image: AppImages.recommendation,
+      eyebrow: 'Role details',
+      title: args.recommendation.jobRole,
+      children: [
+        RecommendationDetailsView(
+          recommendation: args.recommendation,
+          label: args.label,
+        ),
+      ],
     );
   }
 }
@@ -48,8 +54,8 @@ class RecommendationDetailsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = recommendation;
-    return ListView(
-      padding: const EdgeInsets.all(20),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppCard(
           child: Row(

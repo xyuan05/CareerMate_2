@@ -17,6 +17,8 @@ export const ACTIONS: Record<string, Handler> = {
   initialiseAccount: account.initialiseAccount,
   getUserProfile: account.getUserProfile,
   updateUserProfile: account.updateUserProfile,
+  uploadProfilePhoto: account.uploadProfilePhoto,
+  removeProfilePhoto: account.removeProfilePhoto,
   deleteAccount: account.deleteAccount,
   uploadResume: resume.uploadResume,
   listResumes: resume.listResumes,

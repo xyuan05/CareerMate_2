@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
 import '../../core/widgets/loading_overlay.dart';
-import '../../core/widgets/page_hero.dart';
+import '../../core/widgets/profile_photo.dart';
 import '../../models/user_profile.dart';
 import '../../providers/app_state.dart';
 
@@ -93,300 +96,482 @@ class _ProfileScreenState extends State<ProfileScreen> with BusyStateMixin {
     await runBusy('Deleting account…', app.deleteAccount, retryable: false);
   }
 
+  /// Opens a small menu to choose a new photo or remove the current one.
+  Future<void> _changePhoto() async {
+    final app = context.read<AppState>();
+    final hasPhoto = app.profile.photoUrl != null;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Text(
+                'Profile photo',
+                style: Theme.of(
+                  ctx,
+                ).textTheme.titleLarge?.copyWith(fontSize: 19),
+              ),
+            ),
+            ListTile(
+              leading: const IconBadge(
+                icon: Icons.photo_library_outlined,
+                size: 40,
+              ),
+              title: Text(
+                hasPhoto ? 'Choose a new photo' : 'Choose a photo',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text('JPG, PNG or WebP from your photos'),
+              onTap: () => Navigator.of(ctx).pop('pick'),
+            ),
+            if (hasPhoto)
+              ListTile(
+                leading: const IconBadge(
+                  icon: Icons.delete_outline_rounded,
+                  color: AppColors.danger,
+                  size: 40,
+                ),
+                title: const Text(
+                  'Remove photo',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.danger,
+                  ),
+                ),
+                onTap: () => Navigator.of(ctx).pop('remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+
+    if (choice == 'remove') {
+      await runBusy(
+        'Removing photo…',
+        app.removeProfilePhoto,
+        successMessage: 'Profile photo removed',
+      );
+      return;
+    }
+
+    // Shrink on the device first: phone photos are often several MB, the backend
+    // accepts up to 2 MB, and a profile photo never needs more than ~800 px.
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return;
+    }
+    if (!mounted || picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    final problem = Validators.profilePhoto(bytes);
+    if (problem != null) {
+      showError(context, AppException(problem));
+      return;
+    }
+    final mimeType = Validators.photoMimeType(bytes)!;
+    await runBusy(
+      'Uploading photo…',
+      () => app.uploadProfilePhoto(bytes: bytes, mimeType: mimeType),
+      successMessage: 'Profile photo updated',
+    );
+  }
+
+  /// Short summary of what a section holds, shown on its row.
+  static String _preview(UserProfile p, ProfileSection section) {
+    String orEmpty(String v) => v.trim().isEmpty ? _notAdded : v.trim();
+    String list(List<String> v) => v.isEmpty ? _notAdded : v.join(', ');
+    return switch (section) {
+      ProfileSection.personal => orEmpty(p.fullName),
+      ProfileSection.education => orEmpty(p.education),
+      ProfileSection.skills => list(p.skills),
+      ProfileSection.experience => orEmpty(p.experience),
+      ProfileSection.interests => list(p.careerInterests),
+      ProfileSection.roles => list(p.preferredJobRoles),
+    };
+  }
+
+  static ProfileSection _nextToFill(UserProfile p) =>
+      ProfileSection.values.firstWhere(
+        (s) => _preview(p, s) == _notAdded,
+        orElse: () => ProfileSection.personal,
+      );
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final p = app.profile;
 
+    if (!app.profileLoaded) {
+      return Scaffold(
+        body: Center(
+          child: app.accountError != null
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: ErrorPanel(
+                    error: app.accountError!,
+                    onRetry: app.loadAccount,
+                  ),
+                )
+              : const CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    final children = <Widget>[
+      SizedBox(
+        height: 52,
+        child: Center(
+          child: Text(
+            'Profile',
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontSize: 18),
+          ),
+        ),
+      ),
+      _ProfileHero(
+        profile: p,
+        email: app.user?.email,
+        onChangePhoto: busy ? null : _changePhoto,
+      ),
+      const SizedBox(height: 18),
+      if (p.completeness < 1) ...[
+        _CompletionCard(
+          value: p.completeness,
+          onTap: busy ? null : () => _edit(_nextToFill(p)),
+        ),
+        const SizedBox(height: 14),
+      ],
+      _RowGroup(
+        children: [
+          for (final section in ProfileSection.values)
+            _ListRow(
+              icon: section.icon,
+              label: section.title,
+              // The name is already shown large above, so that row needs no preview.
+              value: section == ProfileSection.personal
+                  ? null
+                  : _preview(p, section),
+              onTap: busy ? null : () => _edit(section),
+            ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      _RowGroup(
+        children: [
+          _ListRow(
+            icon: Icons.logout_rounded,
+            label: 'Log out',
+            onTap: busy ? null : _logout,
+          ),
+          _ListRow(
+            icon: Icons.delete_forever_outlined,
+            label: 'Delete account and all data',
+            danger: true,
+            onTap: busy ? null : _deleteAccount,
+          ),
+        ],
+      ),
+    ];
+
     return LoadingOverlay(
       visible: busy,
       message: busyMessage,
       child: Scaffold(
-        body: !app.profileLoaded
-            ? Center(
-                child: app.accountError != null
-                    ? Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: ErrorPanel(
-                          error: app.accountError!,
-                          onRetry: app.loadAccount,
-                        ),
-                      )
-                    : const CircularProgressIndicator(),
-              )
-            : SafeArea(
-                bottom: false,
-                child: RefreshIndicator(
-                  onRefresh: app.loadAccount,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                    children: [
-                      const TabTitle(title: 'Profile'),
-                      _ProfileHeader(
-                        name: p.fullName,
-                        email: app.user?.email,
-                        completeness: p.completeness,
-                        onEdit: busy
-                            ? null
-                            : () => _edit(ProfileSection.personal),
-                      ),
-                      const SizedBox(height: 20),
-                      _SectionCard(
-                        section: ProfileSection.personal,
-                        isEmpty: false,
-                        onEdit: busy
-                            ? null
-                            : () => _edit(ProfileSection.personal),
-                        child: Column(
-                          children: [
-                            _InfoRow(
-                              label: 'Full name',
-                              value: p.fullName.isEmpty
-                                  ? 'Not added yet'
-                                  : p.fullName,
-                              muted: p.fullName.isEmpty,
-                            ),
-                            const SizedBox(height: 12),
-                            _InfoRow(
-                              label: 'Email',
-                              value: app.user?.email ?? '-',
-                              trailing: const Tooltip(
-                                message:
-                                    'Your sign-in email cannot be changed here',
-                                child: Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 16,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _SectionCard(
-                        section: ProfileSection.education,
-                        isEmpty: p.education.isEmpty,
-                        emptyText:
-                            'Add your degree, institution and graduation year.',
-                        onEdit: busy
-                            ? null
-                            : () => _edit(ProfileSection.education),
-                        child: Text(
-                          p.education,
-                          style: const TextStyle(height: 1.45),
-                        ),
-                      ),
-                      _SectionCard(
-                        section: ProfileSection.skills,
-                        isEmpty: p.skills.isEmpty,
-                        emptyText:
-                            'Add skills to get better job-role recommendations.',
-                        onEdit: busy
-                            ? null
-                            : () => _edit(ProfileSection.skills),
-                        child: _ChipList(
-                          values: p.skills,
-                          color: ProfileSection.skills.color,
-                        ),
-                      ),
-                      _SectionCard(
-                        section: ProfileSection.experience,
-                        isEmpty: p.experience.isEmpty,
-                        emptyText:
-                            'Add internships, part-time work or projects.',
-                        onEdit: busy
-                            ? null
-                            : () => _edit(ProfileSection.experience),
-                        child: Text(
-                          p.experience,
-                          style: const TextStyle(height: 1.45),
-                        ),
-                      ),
-                      _SectionCard(
-                        section: ProfileSection.interests,
-                        isEmpty: p.careerInterests.isEmpty,
-                        emptyText: 'Add the areas you would like to work in.',
-                        onEdit: busy
-                            ? null
-                            : () => _edit(ProfileSection.interests),
-                        child: _ChipList(
-                          values: p.careerInterests,
-                          color: ProfileSection.interests.color,
-                        ),
-                      ),
-                      _SectionCard(
-                        section: ProfileSection.roles,
-                        isEmpty: p.preferredJobRoles.isEmpty,
-                        emptyText: 'Add job roles you are aiming for.',
-                        onEdit: busy ? null : () => _edit(ProfileSection.roles),
-                        child: _ChipList(
-                          values: p.preferredJobRoles,
-                          color: ProfileSection.roles.color,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const SectionHeader(title: 'Account'),
-                      AppCard(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            _AccountAction(
-                              icon: Icons.logout_rounded,
-                              label: 'Log out',
-                              color: AppColors.text,
-                              onTap: busy ? null : _logout,
-                            ),
-                            const Divider(indent: 64),
-                            _AccountAction(
-                              icon: Icons.delete_forever_outlined,
-                              label: 'Delete account and all data',
-                              color: AppColors.danger,
-                              onTap: busy ? null : _deleteAccount,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+        body: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -1.1),
+              radius: 1.1,
+              colors: [Colors.white, AppColors.background],
+            ),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              onRefresh: app.loadAccount,
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                itemCount: children.length,
+                itemBuilder: (_, i) => Entrance(index: i, child: children[i]),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({
-    required this.name,
+const _notAdded = 'Not added yet';
+
+/// Round photo (or initial) with a camera button, then the name and email.
+class _ProfileHero extends StatelessWidget {
+  const _ProfileHero({
+    required this.profile,
     required this.email,
-    required this.completeness,
-    required this.onEdit,
+    required this.onChangePhoto,
   });
 
-  final String name;
+  final UserProfile profile;
   final String? email;
-  final double completeness;
-  final VoidCallback? onEdit;
+  final VoidCallback? onChangePhoto;
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = name.trim();
-    final percent = (completeness * 100).round();
-    return PageHero(
-      title: trimmed.isEmpty ? 'Your profile' : trimmed,
-      description: email ?? '',
-      trailing: Container(
-        width: 56,
-        height: 56,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: AppColors.goldGradient,
-        ),
-        child: trimmed.isEmpty
-            ? const Icon(Icons.person_rounded, color: AppColors.ink, size: 28)
-            : Text(
-                trimmed[0].toUpperCase(),
-                style: Theme.of(
-                  context,
-                ).textTheme.headlineSmall?.copyWith(color: AppColors.ink),
-              ),
-      ),
-      bottom: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    final textTheme = Theme.of(context).textTheme;
+    final name = profile.fullName.trim();
+    return Column(
+      children: [
+        SizedBox(
+          width: 108,
+          height: 104,
+          child: Stack(
+            alignment: Alignment.topCenter,
             children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: completeness,
-                    minHeight: 6,
-                    color: AppColors.primary,
-                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+              ProfilePhoto(url: profile.photoUrl, name: name, size: 96),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Tooltip(
+                  message: 'Change profile photo',
+                  child: Material(
+                    color: AppColors.ink,
+                    shape: const CircleBorder(
+                      side: BorderSide(color: Colors.white, width: 3),
+                    ),
+                    child: InkWell(
+                      onTap: onChangePhoto,
+                      customBorder: const CircleBorder(),
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(
+                          Icons.photo_camera_outlined,
+                          size: 19,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                '$percent% complete',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: onEdit,
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text('Edit personal information'),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          name.isEmpty ? 'Your profile' : name,
+          textAlign: TextAlign.center,
+          style: textTheme.headlineSmall?.copyWith(
+            fontSize: 22,
+            letterSpacing: -0.4,
+          ),
+        ),
+        if (email != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            email!,
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Highlight card that nudges the user to finish their profile.
+class _CompletionCard extends StatelessWidget {
+  const _CompletionCard({required this.value, required this.onTap});
+
+  final double value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (value * 100).round();
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          gradient: const LinearGradient(
+            colors: [Colors.white, AppColors.primarySoft],
+            stops: [0.4, 1],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.ink.withValues(alpha: 0.06),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: SizedBox(
+            height: 84,
+            child: Stack(
+              children: [
+                const Positioned(right: 0, bottom: 0, child: _ChecklistArt()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.track_changes_rounded,
+                        color: AppColors.ink,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Complete your profile',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(3),
+                                    child: LinearProgressIndicator(
+                                      value: value,
+                                      minHeight: 6,
+                                      color: AppColors.ink,
+                                      backgroundColor: const Color(0xFFE9E3D2),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '$percent%',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                    color: Color(0xFF6B4E00),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 112),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.section,
-    required this.isEmpty,
-    required this.onEdit,
-    required this.child,
-    this.emptyText = '',
-  });
-
-  final ProfileSection section;
-  final bool isEmpty;
-  final String emptyText;
-  final VoidCallback? onEdit;
-  final Widget child;
+/// Small yellow checklist drawing on the completion card.
+class _ChecklistArt extends StatelessWidget {
+  const _ChecklistArt();
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    Widget bar(double w, double opacity) => Container(
+      width: w,
+      height: 6,
+      decoration: BoxDecoration(
+        color: AppColors.ink.withValues(alpha: opacity),
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 120,
+        height: 84,
+        child: Stack(
           children: [
-            Row(
-              children: [
-                IconBadge(icon: section.icon, color: section.color, size: 36),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    section.title,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
+            Positioned(
+              left: 46,
+              top: 10,
+              child: Container(
+                width: 64,
+                height: 58,
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                TextButton.icon(
-                  onPressed: onEdit,
-                  icon: Icon(
-                    isEmpty ? Icons.add_rounded : Icons.edit_outlined,
-                    size: 18,
-                  ),
-                  label: Text(isEmpty ? 'Add' : 'Edit'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    bar(38, 0.85),
+                    const SizedBox(height: 6),
+                    bar(28, 0.55),
+                    const SizedBox(height: 6),
+                    bar(33, 0.35),
+                  ],
                 ),
-              ],
+              ),
             ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: isEmpty
-                  ? Text(
-                      emptyText,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    )
-                  : child,
+            Positioned(
+              left: 28,
+              top: 44,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.ink,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: AppColors.primary,
+                  size: 22,
+                ),
+              ),
             ),
           ],
         ),
@@ -395,111 +580,106 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-    this.muted = false,
-    this.trailing,
-  });
+/// White rounded group of list rows with hairline dividers.
+class _RowGroup extends StatelessWidget {
+  const _RowGroup({required this.children});
 
-  final String label;
-  final String value;
-  final bool muted;
-  final Widget? trailing;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 52),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One settings-style row: icon, label, optional preview and a round arrow.
+class _ListRow extends StatelessWidget {
+  const _ListRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.value,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final bool danger;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? AppColors.danger : AppColors.text;
+    final empty = value == _notAdded;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+          child: Row(
             children: [
-              Text(
-                label,
-                style: textTheme.labelSmall?.copyWith(
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
+              Icon(icon, size: 21, color: color),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: color,
+                  ),
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: muted ? AppColors.textSecondary : AppColors.text,
+              if (value != null) ...[
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 108),
+                  child: Text(
+                    value!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                      fontStyle: empty ? FontStyle.italic : FontStyle.normal,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 10),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: danger
+                      ? AppColors.danger.withValues(alpha: 0.08)
+                      : AppColors.background,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 17,
+                  color: color,
                 ),
               ),
             ],
           ),
         ),
-        ?trailing,
-      ],
-    );
-  }
-}
-
-class _ChipList extends StatelessWidget {
-  const _ChipList({required this.values, required this.color});
-
-  final List<String> values;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final v in values)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Text(
-              v,
-              style: TextStyle(
-                color: color,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _AccountAction extends StatelessWidget {
-  const _AccountAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: IconBadge(icon: icon, color: color, size: 36),
-      title: Text(
-        label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w600),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right_rounded,
-        color: AppColors.textSecondary,
       ),
     );
   }

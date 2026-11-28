@@ -35,6 +35,7 @@ export const OPENAI = {
 };
 
 export const RESUME_BUCKET = "resumes";
+export const PHOTO_BUCKET = "profile-photos";
 
 export const LIMITS = {
   /** Maximum uploaded resume size (FR07, Section 4.10.4). */
@@ -55,6 +56,10 @@ export const LIMITS = {
   maxProfileListItems: 30,
   maxProfileItemChars: 60,
   maxProfileTextChars: 2000,
+  /** Profile photo size limit; the app shrinks photos before upload. */
+  maxPhotoBytes: 2 * 1024 * 1024,
+  /** How long a signed profile-photo link stays valid. */
+  photoUrlSeconds: 60 * 60,
 };
 
 export const SESSION_STATUS = {

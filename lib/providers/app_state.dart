@@ -22,6 +22,34 @@ class AppState extends ChangeNotifier {
   }) : _auth = auth,
        _backend = backend {
     _authSub = _auth.authEvents().listen(_onAuthEvent);
+    _backend.onUnauthenticated = _onSessionExpired;
+  }
+
+  bool _recovering = false;
+  DateTime? _lastRecovery;
+
+  /// The backend rejected the login (HTTP 401). Usually the access token has just
+  /// expired, so renew it and reload; if it cannot be renewed (or was renewed a
+  /// moment ago and is still rejected), sign out so the router shows the login screen.
+  Future<void> _onSessionExpired() async {
+    if (_recovering || user == null) return;
+    _recovering = true;
+    try {
+      final now = DateTime.now();
+      final recentlyRenewed =
+          _lastRecovery != null &&
+          now.difference(_lastRecovery!) < const Duration(seconds: 30);
+      if (!recentlyRenewed && await _auth.refreshSession()) {
+        _lastRecovery = now;
+        unawaited(loadAccount());
+        return;
+      }
+      await _auth.logout();
+    } catch (_) {
+      // Signing out locally can still fail offline; the next auth event resolves it.
+    } finally {
+      _recovering = false;
+    }
   }
 
   final AuthenticationService _auth;
@@ -67,7 +95,14 @@ class AppState extends ChangeNotifier {
     if (changed) _clearUserData();
     notifyListeners();
     authChanges.value++;
-    if (next != null && changed) await loadAccount();
+    if (next != null && changed) {
+      // A restored session can carry an expired token; renew it before loading.
+      if (event.sessionExpired && !await _auth.refreshSession()) {
+        await _auth.logout();
+        return;
+      }
+      await loadAccount();
+    }
   }
 
   void _clearUserData() {
@@ -139,6 +174,22 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveProfile(UserProfile next) async {
     profile = await _backend.updateProfile(next);
+    notifyListeners();
+  }
+
+  Future<void> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    profile = await _backend.uploadProfilePhoto(
+      bytes: bytes,
+      mimeType: mimeType,
+    );
+    notifyListeners();
+  }
+
+  Future<void> removeProfilePhoto() async {
+    profile = await _backend.removeProfilePhoto();
     notifyListeners();
   }
 

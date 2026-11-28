@@ -79,4 +79,36 @@ class Validators {
     }
     return null;
   }
+
+  /// The image type of [bytes] from their first bytes (JPEG, PNG or WebP), or null.
+  /// File names are not trusted: photos from phones often have no extension.
+  static String? photoMimeType(List<int> bytes) {
+    bool at(int offset, List<int> sig) {
+      if (bytes.length < offset + sig.length) return false;
+      for (var i = 0; i < sig.length; i++) {
+        if (bytes[offset + i] != sig[i]) return false;
+      }
+      return true;
+    }
+
+    if (at(0, [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+    if (at(0, [0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+    if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) {
+      return 'image/webp';
+    }
+    return null;
+  }
+
+  /// Returns an error message when the (already shrunk) profile photo is not accepted.
+  static String? profilePhoto(List<int> bytes) {
+    if (bytes.isEmpty) return 'The selected photo is empty.';
+    if (photoMimeType(bytes) == null) {
+      return 'Please choose a JPG, PNG or WebP photo.';
+    }
+    if (bytes.length > AppConstants.maxPhotoBytes) {
+      return 'The photo is larger than ${AppConstants.maxPhotoBytes ~/ (1024 * 1024)} MB. '
+          'Please choose a smaller one.';
+    }
+    return null;
+  }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../errors/app_exception.dart';
 import '../theme/app_theme.dart';
 import 'app_card.dart';
+import 'app_photo.dart';
 
 /// Confirmation before irreversible actions such as deletion (Section 4.8.7).
 Future<bool> confirmAction(
@@ -102,15 +103,38 @@ class EmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
       child: Column(
         children: [
-          Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.border),
+          // Calm desk photo with the section's icon on a small badge.
+          SizedBox(
+            width: 132,
+            height: 132,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipOval(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border, width: 4),
+                    ),
+                    child: const AppPhoto(AppImages.empty),
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 4,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.ink,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.background, width: 3),
+                    ),
+                    child: Icon(icon, size: 20, color: AppColors.primary),
+                  ),
+                ),
+              ],
             ),
-            child: Icon(icon, size: 34, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 16),
           Text(
@@ -193,8 +217,9 @@ mixin BusyStateMixin<T extends StatefulWidget> on State<T> {
     });
     try {
       final result = await action();
-      if (mounted && successMessage != null)
+      if (mounted && successMessage != null) {
         showSuccess(context, successMessage);
+      }
       return result;
     } catch (e) {
       if (mounted) {

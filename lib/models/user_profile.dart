@@ -9,6 +9,7 @@ class UserProfile {
     this.experience = '',
     this.careerInterests = const [],
     this.preferredJobRoles = const [],
+    this.photoUrl,
   });
 
   final String fullName;
@@ -17,6 +18,10 @@ class UserProfile {
   final String experience;
   final List<String> careerInterests;
   final List<String> preferredJobRoles;
+
+  /// Short-lived link to the profile photo, or null when there is none. Set by the
+  /// backend only; it is not sent back when the profile is saved.
+  final String? photoUrl;
 
   /// Mirrors the backend check used before generating recommendations.
   bool get isSufficientForRecommendations =>
@@ -42,6 +47,9 @@ class UserProfile {
     experience: asString(json['experience']),
     careerInterests: asStringList(json['careerInterests']),
     preferredJobRoles: asStringList(json['preferredJobRoles']),
+    photoUrl: (json['photoUrl'] as String?)?.trim().isEmpty ?? true
+        ? null
+        : json['photoUrl'] as String,
   );
 
   Map<String, dynamic> toJson() => {
@@ -68,6 +76,7 @@ class UserProfile {
       experience: experience ?? this.experience,
       careerInterests: careerInterests ?? this.careerInterests,
       preferredJobRoles: preferredJobRoles ?? this.preferredJobRoles,
+      photoUrl: photoUrl,
     );
   }
 }

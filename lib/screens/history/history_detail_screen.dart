@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_photo.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
@@ -83,116 +85,112 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen>
     return LoadingOverlay(
       visible: busy,
       message: busyMessage,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.type.label),
-          actions: [
-            IconButton(
-              tooltip: 'Delete result',
-              onPressed: _data == null || busy ? null : _delete,
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                color: AppColors.danger,
-              ),
-            ),
-          ],
-        ),
-        body: _buildBody(),
+      child: ImmersivePage(
+        image: _image,
+        eyebrow: 'Result details',
+        title: widget.type.label,
+        expandedHeight: 230,
+        actions: [
+          GlassIconButton(
+            tooltip: 'Delete result',
+            icon: Icons.delete_outline_rounded,
+            onPressed: _data == null || busy ? null : _delete,
+          ),
+        ],
+        children: _buildBody(),
       ),
     );
   }
 
-  Widget _buildBody() {
+  String get _image => switch (widget.type) {
+    HistoryType.resumeAnalysis => AppImages.resume,
+    HistoryType.compatibility => AppImages.compatibility,
+    HistoryType.recommendation => AppImages.recommendation,
+    HistoryType.interview => AppImages.interview,
+  };
+
+  List<Widget> _buildBody() {
     if (_error != null) {
-      return ListView(
-        padding: const EdgeInsets.all(20),
-        children: [ErrorPanel(error: _error!, onRetry: _load)],
-      );
+      return [ErrorPanel(error: _error!, onRetry: _load)];
     }
     final data = _data;
     if (data == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const [
+        Padding(
+          padding: EdgeInsets.all(40),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ];
     }
 
     switch (widget.type) {
       case HistoryType.resumeAnalysis:
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            ResumeAnalysisView(analysis: ResumeAnalysis.fromJson(data)),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => context.go('/resume'),
-              child: const Text('Analyse Again'),
-            ),
-          ],
-        );
+        return [
+          ResumeAnalysisView(analysis: ResumeAnalysis.fromJson(data)),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => context.go('/resume'),
+            child: const Text('Analyse Again'),
+          ),
+        ];
       case HistoryType.compatibility:
         final result = CompatibilityResult.fromJson(data);
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            CompatibilityResultView(result: result),
-            const SizedBox(height: 12),
-            AppCard(
-              padding: EdgeInsets.zero,
-              child: ExpansionTile(
-                leading: const Icon(Icons.article_outlined),
-                title: const Text(
-                  'Job description',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    result.jobDescription,
-                    style: const TextStyle(height: 1.45),
-                  ),
-                ],
+        return [
+          CompatibilityResultView(result: result),
+          const SizedBox(height: 12),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              leading: const Icon(Icons.article_outlined),
+              title: const Text(
+                'Job description',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  result.jobDescription,
+                  style: const TextStyle(height: 1.45),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => context.go('/tools/compatibility'),
-              child: const Text('Assess Again'),
-            ),
-          ],
-        );
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => context.go('/tools/compatibility'),
+            child: const Text('Assess Again'),
+          ),
+        ];
       case HistoryType.recommendation:
         final rec = JobRecommendation.fromJson(data);
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Text(
-                'Recommended on ${formatDateTime(rec.createdAt)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
-              ),
+        return [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(
+              'Recommended on ${formatDateTime(rec.createdAt)}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
             ),
-            Expanded(child: RecommendationDetailsView(recommendation: rec)),
-          ],
-        );
+          ),
+          RecommendationDetailsView(recommendation: rec),
+        ];
       case HistoryType.interview:
         final detail = InterviewSessionDetail.fromJson(data);
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            InterviewResultView(detail: detail),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () => context.go(
-                Uri(
-                  path: '/tools/interview',
-                  queryParameters: {'role': detail.session.jobRole},
-                ).toString(),
-              ),
-              child: const Text('Practise Again'),
+        return [
+          InterviewResultView(detail: detail),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: () => context.go(
+              Uri(
+                path: '/tools/interview',
+                queryParameters: {'role': detail.session.jobRole},
+              ).toString(),
             ),
-          ],
-        );
+            child: const Text('Practise Again'),
+          ),
+        ];
     }
   }
 }

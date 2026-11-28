@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'app_photo.dart';
 
-/// Dark gradient banner at the top of a screen: optional eyebrow and title,
-/// a short description and an accent icon, with soft decorative glows.
+/// Banner at the top of a screen: optional eyebrow and title, a short description and
+/// an accent icon. With [image] it shows a darkened photo behind the text; without, a
+/// dark gradient with soft decorative glows.
 class PageHero extends StatelessWidget {
   const PageHero({
     super.key,
@@ -14,7 +16,13 @@ class PageHero extends StatelessWidget {
     this.accent = AppColors.primary,
     this.trailing,
     this.bottom,
+    this.image,
+    this.imageAlignment = Alignment.center,
   });
+
+  /// Asset photo shown behind the text (see [AppImages]).
+  final String? image;
+  final Alignment imageAlignment;
 
   final String? eyebrow;
   final String? title;
@@ -35,20 +43,27 @@ class PageHero extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.xl),
       child: Container(
         decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+        constraints: BoxConstraints(minHeight: image == null ? 0 : 196),
         child: Stack(
           children: [
-            Positioned(
-              top: -50,
-              right: -30,
-              child: _Glow(size: 160, color: accent, alpha: 0.22),
-            ),
-            Positioned(
-              bottom: -40,
-              left: -30,
-              child: _Glow(size: 110, color: accent, alpha: 0.10),
-            ),
+            if (image != null)
+              Positioned.fill(
+                child: ShadedPhoto(image!, alignment: imageAlignment),
+              )
+            else ...[
+              Positioned(
+                top: -50,
+                right: -30,
+                child: _Glow(size: 160, color: accent, alpha: 0.22),
+              ),
+              Positioned(
+                bottom: -40,
+                left: -30,
+                child: _Glow(size: 110, color: accent, alpha: 0.10),
+              ),
+            ],
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+              padding: EdgeInsets.fromLTRB(22, image == null ? 22 : 26, 22, 22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -85,7 +100,9 @@ class PageHero extends StatelessWidget {
                             Text(
                               description,
                               style: textTheme.bodyMedium?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.72),
+                                color: Colors.white.withValues(
+                                  alpha: image == null ? 0.72 : 0.88,
+                                ),
                                 height: 1.45,
                               ),
                             ),

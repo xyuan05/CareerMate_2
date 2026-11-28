@@ -4,11 +4,12 @@ import 'package:provider/provider.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/widgets/ai_disclaimer.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
 import '../../core/widgets/loading_overlay.dart';
-import '../../core/widgets/page_hero.dart';
+import '../../core/widgets/app_photo.dart';
 import '../../models/job_recommendation.dart';
 import '../../providers/app_state.dart';
 import 'role_details_screen.dart';
@@ -89,54 +90,46 @@ class _RecommendScreenState extends State<RecommendScreen> with BusyStateMixin {
     return LoadingOverlay(
       visible: busy,
       message: busyMessage,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Job-Role Recommendations')),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const PageHero(
-              description:
-                  'CareerMate recommends roles based on your education, skills, experience, '
-                  'career interests, preferred roles and latest resume.',
+      child: ImmersivePage(
+        image: AppImages.recommendation,
+        eyebrow: 'AI Tool',
+        title: 'Job-Role Recommendations',
+        description:
+            'CareerMate recommends roles based on your education, skills, experience, '
+            'career interests, preferred roles and latest resume.',
+        children: [
+          FilledButton.icon(
+            onPressed: busy ? null : _generate,
+            icon: const Icon(Icons.auto_awesome),
+            label: Text(
+              recs == null ? 'Get Recommendations' : 'Refresh Recommendations',
+            ),
+          ),
+          const SizedBox(height: 20),
+          if (recs == null)
+            const EmptyState(
               icon: Icons.work_outline_rounded,
-              accent: Color(0xFFFFB86B),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: busy ? null : _generate,
-              icon: const Icon(Icons.auto_awesome),
-              label: Text(
-                recs == null
-                    ? 'Get Recommendations'
-                    : 'Refresh Recommendations',
-              ),
-            ),
-            const SizedBox(height: 20),
-            if (recs == null)
-              const EmptyState(
-                icon: Icons.work_outline_rounded,
-                message:
-                    'Tap "Get Recommendations" to see job roles that match your background.',
-              )
-            else if (recs.isEmpty)
-              const EmptyState(
-                icon: Icons.work_outline_rounded,
-                message: 'No recommendations to show.',
-              )
-            else ...[
-              for (var i = 0; i < recs.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: RecommendationCard(
-                    recommendation: recs[i],
-                    label: matchLabel(recs[i].matchScore, isTopResult: i == 0),
-                    highlighted: i == 0,
-                  ),
+              message:
+                  'Tap "Get Recommendations" to see job roles that match your background.',
+            )
+          else if (recs.isEmpty)
+            const EmptyState(
+              icon: Icons.work_outline_rounded,
+              message: 'No recommendations to show.',
+            )
+          else ...[
+            for (var i = 0; i < recs.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: RecommendationCard(
+                  recommendation: recs[i],
+                  label: matchLabel(recs[i].matchScore, isTopResult: i == 0),
+                  highlighted: i == 0,
                 ),
-              const AiDisclaimerBanner(),
-            ],
+              ),
+            const AiDisclaimerBanner(),
           ],
-        ),
+        ],
       ),
     );
   }

@@ -19,6 +19,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CareerMate uses a photo you choose as your profile picture.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>CareerMate records your spoken mock-interview answers so they can be converted to text and evaluated.</string>
 	<key>CFBundleExecutable</key>

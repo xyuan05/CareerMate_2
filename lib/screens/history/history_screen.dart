@@ -3,10 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
-import '../../core/widgets/page_hero.dart';
+import '../../core/widgets/app_photo.dart';
 import '../../models/history_record.dart';
 import '../../providers/app_state.dart';
 
@@ -28,63 +29,55 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ? app.history
         : app.history.where((h) => h.type == _filter).toList();
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: app.refreshHistory,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    return ImmersivePage(
+      image: AppImages.history,
+      eyebrow: 'History',
+      title: 'Result History',
+      description: 'Review your previous results and progress.',
+      onRefresh: app.refreshHistory,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
             children: [
-              const TabTitle(title: 'Result History'),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _FilterChip(
-                      label: 'All',
-                      selected: _filter == null,
-                      onTap: () => setState(() => _filter = null),
-                    ),
-                    for (final type in HistoryType.values)
-                      _FilterChip(
-                        label: type.label,
-                        selected: _filter == type,
-                        onTap: () => setState(() => _filter = type),
-                      ),
-                  ],
-                ),
+              _FilterChip(
+                label: 'All',
+                selected: _filter == null,
+                onTap: () => setState(() => _filter = null),
               ),
-              const SizedBox(height: 16),
-              if (app.historyError != null) ...[
-                ErrorPanel(
-                  error: app.historyError!,
-                  onRetry: app.refreshHistory,
+              for (final type in HistoryType.values)
+                _FilterChip(
+                  label: type.label,
+                  selected: _filter == type,
+                  onTap: () => setState(() => _filter = type),
                 ),
-                const SizedBox(height: 16),
-              ],
-              if (app.historyLoading && !app.historyLoaded)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  ),
-                )
-              else if (records.isEmpty && app.historyError == null)
-                EmptyState(
-                  icon: Icons.history_rounded,
-                  message: _filter == null
-                      ? 'You have not completed any analysis or interview yet.'
-                      : 'No ${_filter!.label.toLowerCase()} results yet.',
-                  actionLabel: 'Start a Resume Analysis',
-                  onAction: () => context.go('/resume'),
-                )
-              else
-                ...records.map((r) => _HistoryCard(record: r)),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 16),
+        if (app.historyError != null) ...[
+          ErrorPanel(error: app.historyError!, onRetry: app.refreshHistory),
+          const SizedBox(height: 16),
+        ],
+        if (app.historyLoading && !app.historyLoaded)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+          )
+        else if (records.isEmpty && app.historyError == null)
+          EmptyState(
+            icon: Icons.history_rounded,
+            message: _filter == null
+                ? 'You have not completed any analysis or interview yet.'
+                : 'No ${_filter!.label.toLowerCase()} results yet.',
+            actionLabel: 'Start a Resume Analysis',
+            onAction: () => context.go('/resume'),
+          )
+        else
+          ...records.map((r) => _HistoryCard(record: r)),
+      ],
     );
   }
 }

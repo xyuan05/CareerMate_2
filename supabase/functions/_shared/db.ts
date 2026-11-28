@@ -43,6 +43,8 @@ export interface ProfileRow {
   experience: string;
   career_interests: string[];
   preferred_job_roles: string[];
+  /** Storage path of the profile photo; '' or missing = no photo. */
+  photo_path?: string;
 }
 
 export interface ResumeRow {
@@ -211,7 +213,7 @@ function first<T>(value: T | T[] | null | undefined): T | null {
 const iso = (v: string | null | undefined) => (v ? new Date(v).toISOString() : null);
 const num = (v: number | string | null) => (v === null ? null : Number(v));
 
-export const serialiseProfile = (p: ProfileRow | null, email: string | null) => ({
+export const serialiseProfile = (p: ProfileRow | null, email: string | null, photoUrl: string | null = null) => ({
   userID: p?.user_id ?? null,
   email,
   fullName: p?.full_name ?? "",
@@ -220,6 +222,7 @@ export const serialiseProfile = (p: ProfileRow | null, email: string | null) => 
   experience: p?.experience ?? "",
   careerInterests: p?.career_interests ?? [],
   preferredJobRoles: p?.preferred_job_roles ?? [],
+  photoUrl,
 });
 
 export const serialiseResume = (r: ResumeRow) => ({

@@ -178,6 +178,56 @@ export function validateAudio(contentBase64: unknown, mimeType: unknown): Valida
   return { bytes, mimeType, extension: ALLOWED_AUDIO_TYPES[mimeType] };
 }
 
+const PHOTO_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+export interface ValidatedPhoto {
+  bytes: Uint8Array;
+  mimeType: string;
+  extension: string;
+}
+
+/** Checks a profile photo's declared type against its first bytes and its size. */
+export function validatePhotoUpload(contentBase64: unknown, mimeType: unknown): ValidatedPhoto {
+  if (typeof mimeType !== "string" || !(mimeType in PHOTO_TYPES)) {
+    throw invalidInput("Please choose a JPG, PNG or WebP photo.", "invalid-photo-type");
+  }
+  if (typeof contentBase64 !== "string" || contentBase64.length === 0) {
+    throw invalidInput("No photo was received. Please choose it again.", "empty-file");
+  }
+  if (contentBase64.length > Math.ceil((LIMITS.maxPhotoBytes * 4) / 3) + 4) {
+    throw invalidInput(photoTooLarge(), "file-too-large");
+  }
+  const bytes = decodeBase64Safe(contentBase64);
+  if (bytes.length === 0) throw invalidInput("The selected photo is empty.", "empty-file");
+  if (bytes.length > LIMITS.maxPhotoBytes) throw invalidInput(photoTooLarge(), "file-too-large");
+  if (!matchesImageSignature(bytes, mimeType)) {
+    throw invalidInput("This file is not a valid image. Please choose another photo.", "invalid-photo-type");
+  }
+  return { bytes, mimeType, extension: PHOTO_TYPES[mimeType] };
+}
+
+function photoTooLarge(): string {
+  return `The photo is larger than ${LIMITS.maxPhotoBytes / (1024 * 1024)} MB. Please choose a smaller one.`;
+}
+
+function matchesImageSignature(b: Uint8Array, mimeType: string): boolean {
+  const ascii = (start: number, end: number) => new TextDecoder("latin1").decode(b.subarray(start, end));
+  switch (mimeType) {
+    case "image/jpeg":
+      return b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case "image/png":
+      return b.length > 8 && b[0] === 0x89 && ascii(1, 4) === "PNG";
+    case "image/webp":
+      return b.length > 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
+    default:
+      return false;
+  }
+}
+
 function decodeBase64Safe(value: string): Uint8Array {
   try {
     return decodeBase64(value);

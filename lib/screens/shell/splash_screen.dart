@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_photo.dart';
 import '../../core/widgets/brand_mark.dart';
 
 /// Shown while Supabase restores the saved login.
@@ -17,8 +18,18 @@ class SplashScreen extends StatelessWidget {
         decoration: const BoxDecoration(gradient: AppColors.inkGradient),
         child: Stack(
           children: [
-            Positioned(top: -80, right: -60, child: _circle(240, 0.16)),
-            Positioned(bottom: -70, left: -70, child: _circle(200, 0.10)),
+            const Positioned.fill(
+              child: ShadedPhoto(
+                AppImages.login,
+                alignment: Alignment(0, -0.4),
+                fromBottom: true,
+                strength: 1,
+              ),
+            ),
+            // Extra darkening in the middle so the logo and name stand out.
+            Positioned.fill(
+              child: ColoredBox(color: AppColors.ink.withValues(alpha: 0.35)),
+            ),
             SafeArea(
               child: Column(
                 children: [
@@ -63,18 +74,4 @@ class SplashScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _circle(double size, double alpha) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: RadialGradient(
-        colors: [
-          AppColors.primary.withValues(alpha: alpha * 1.6),
-          AppColors.primary.withValues(alpha: 0),
-        ],
-      ),
-    ),
-  );
 }

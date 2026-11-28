@@ -3,6 +3,7 @@ class AppConstants {
 
   /// Limits shared with the backend validation (supabase/functions/_shared/config.ts).
   static const int maxResumeBytes = 5 * 1024 * 1024;
+  static const int maxPhotoBytes = 2 * 1024 * 1024;
   static const int minJobDescriptionChars = 50;
   static const int maxJobDescriptionChars = 10000;
   static const int maxJobRoleChars = 60;

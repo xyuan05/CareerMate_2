@@ -24,12 +24,21 @@ void main() {
 
   group('resume file validation (FR07)', () {
     test('accepts a PDF within the size limit', () {
-      expect(Validators.resumeFile(fileName: 'cv.PDF', sizeBytes: 200 * 1024), isNull);
+      expect(
+        Validators.resumeFile(fileName: 'cv.PDF', sizeBytes: 200 * 1024),
+        isNull,
+      );
     });
 
     test('rejects other formats, empty and oversized files', () {
-      expect(Validators.resumeFile(fileName: 'cv.docx', sizeBytes: 1000), isNotNull);
-      expect(Validators.resumeFile(fileName: 'cv.pdf', sizeBytes: 0), isNotNull);
+      expect(
+        Validators.resumeFile(fileName: 'cv.docx', sizeBytes: 1000),
+        isNotNull,
+      );
+      expect(
+        Validators.resumeFile(fileName: 'cv.pdf', sizeBytes: 0),
+        isNotNull,
+      );
       expect(
         Validators.resumeFile(fileName: 'cv.pdf', sizeBytes: 6 * 1024 * 1024),
         isNotNull,
@@ -55,5 +64,30 @@ void main() {
       expect(Validators.jobRole('x'), isNotNull);
       expect(Validators.jobRole('<script>'), isNotNull);
     });
+  });
+
+  group('profile photo', () {
+    final jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+    final png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1];
+    final webp = [...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WEBP'.codeUnits, 1];
+
+    test('detects JPG, PNG and WebP from the bytes, not the file name', () {
+      expect(Validators.photoMimeType(jpeg), 'image/jpeg');
+      expect(Validators.photoMimeType(png), 'image/png');
+      expect(Validators.photoMimeType(webp), 'image/webp');
+      expect(Validators.photoMimeType('%PDF-1.7'.codeUnits), isNull);
+      expect(Validators.photoMimeType(const []), isNull);
+    });
+
+    test(
+      'accepts small images and rejects empty, other and oversized files',
+      () {
+        expect(Validators.profilePhoto(jpeg), isNull);
+        expect(Validators.profilePhoto(const []), isNotNull);
+        expect(Validators.profilePhoto('GIF89a'.codeUnits), isNotNull);
+        final big = List<int>.filled(2 * 1024 * 1024 + 1, 0)..setAll(0, jpeg);
+        expect(Validators.profilePhoto(big), isNotNull);
+      },
+    );
   });
 }

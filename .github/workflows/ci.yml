@@ -1,0 +1,56 @@
+name: CI
+
+# Runs on every push and pull request: static analysis and automated tests for the
+# Flutter app and the Supabase Edge Function backend. The end-to-end system test
+# (supabase/tests/system_test.ts) needs real Supabase keys, so it is run by hand.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Flutter app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          channel: stable
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+  backend:
+    name: Backend (Edge Function)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type check
+        run: deno check --config supabase/functions/api/deno.json supabase/functions/api/index.ts supabase/tests/system_test.ts
+
+      - name: Unit tests
+        run: deno test --config supabase/functions/api/deno.json --allow-env --allow-read supabase/functions/tests/

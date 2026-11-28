@@ -7,13 +7,14 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/ai_disclaimer.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
 import '../../core/widgets/loading_overlay.dart';
-import '../../core/widgets/page_hero.dart';
+import '../../core/widgets/app_photo.dart';
 import '../../core/widgets/result_sections.dart';
 import '../../core/widgets/score_ring.dart';
 import '../../models/interview_models.dart';
@@ -294,313 +295,294 @@ class _InterviewScreenState extends State<InterviewScreen> with BusyStateMixin {
       child: LoadingOverlay(
         visible: busy,
         message: busyMessage,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Mock Interview'),
+        child: Form(
+          key: _setupFormKey,
+          child: ImmersivePage(
+            image: AppImages.interview,
+            eyebrow: _stage == _Stage.setup ? 'AI Tool' : _session?.jobRole,
+            title: 'Mock Interview',
+            description: _stage == _Stage.setup
+                ? 'Practise answering role-specific interview questions out loud.'
+                : null,
+            expandedHeight: _stage == _Stage.setup ? 280 : 200,
             actions: [
               if (_inProgress)
-                TextButton(
+                GlassTextButton(
+                  label: 'End',
+                  color: const Color(0xFFFF8A8E),
                   onPressed: busy || _recordState != _RecordState.idle
                       ? null
                       : _confirmEnd,
-                  child: const Text(
-                    'End',
-                    style: TextStyle(color: AppColors.danger),
-                  ),
                 ),
             ],
-          ),
-          body: switch (_stage) {
-            _Stage.setup => _buildSetup(),
-            _Stage.question => _buildQuestion(),
-            _Stage.feedback => _buildFeedback(),
-            _Stage.result => _buildResult(),
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSetup() {
-    return Form(
-      key: _setupFormKey,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const PageHero(
-            description:
-                'Practise answering role-specific interview questions out loud.',
-            icon: Icons.mic_none_rounded,
-            accent: Color(0xFFFF8FAB),
-          ),
-          const SizedBox(height: 20),
-          DropdownButtonFormField<String>(
-            key: ValueKey(_roleChoice),
-            initialValue: _roleChoice,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Job role',
-              prefixIcon: Icon(Icons.work_outline),
-            ),
-            items: [
-              ...AppConstants.defaultJobRoles.map(
-                (e) => DropdownMenuItem(value: e, child: Text(e)),
-              ),
-              const DropdownMenuItem(
-                value: _otherRole,
-                child: Text('Other (enter a job role)'),
-              ),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => _roleChoice = v);
+            children: switch (_stage) {
+              _Stage.setup => _buildSetup(),
+              _Stage.question => _buildQuestion(),
+              _Stage.feedback => _buildFeedback(),
+              _Stage.result => _buildResult(),
             },
           ),
-          if (_roleChoice == _otherRole) ...[
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _customRole,
-              maxLength: AppConstants.maxJobRoleChars,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Enter job role',
-                hintText: 'e.g. Junior Mobile Developer',
-              ),
-              validator: Validators.jobRole,
-            ),
-          ],
-          const SizedBox(height: 16),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _InfoRow(
-                  icon: Icons.format_list_numbered,
-                  text:
-                      '${AppConstants.interviewQuestionCount} questions, one at a time',
-                ),
-                const _InfoRow(
-                  icon: Icons.mic_none_rounded,
-                  text:
-                      'Record each answer. Microphone permission is required.',
-                ),
-                const _InfoRow(
-                  icon: Icons.text_snippet_outlined,
-                  text:
-                      'Your recording is converted to text and then evaluated by AI. '
-                      'The audio itself is not stored.',
-                ),
-                _InfoRow(
-                  icon: Icons.timer_outlined,
-                  text:
-                      'Up to ${AppConstants.maxRecordingDuration.inMinutes} minutes per answer',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            onPressed: busy ? null : _start,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Start Interview'),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildQuestion() {
+  List<Widget> _buildSetup() {
+    return [
+      DropdownButtonFormField<String>(
+        key: ValueKey(_roleChoice),
+        initialValue: _roleChoice,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Job role',
+          prefixIcon: Icon(Icons.work_outline),
+        ),
+        items: [
+          ...AppConstants.defaultJobRoles.map(
+            (e) => DropdownMenuItem(value: e, child: Text(e)),
+          ),
+          const DropdownMenuItem(
+            value: _otherRole,
+            child: Text('Other (enter a job role)'),
+          ),
+        ],
+        onChanged: (v) {
+          if (v != null) setState(() => _roleChoice = v);
+        },
+      ),
+      if (_roleChoice == _otherRole) ...[
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _customRole,
+          maxLength: AppConstants.maxJobRoleChars,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Enter job role',
+            hintText: 'e.g. Junior Mobile Developer',
+          ),
+          validator: Validators.jobRole,
+        ),
+      ],
+      const SizedBox(height: 16),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _InfoRow(
+              icon: Icons.format_list_numbered,
+              text:
+                  '${AppConstants.interviewQuestionCount} questions, one at a time',
+            ),
+            const _InfoRow(
+              icon: Icons.mic_none_rounded,
+              text: 'Record each answer. Microphone permission is required.',
+            ),
+            const _InfoRow(
+              icon: Icons.text_snippet_outlined,
+              text:
+                  'Your recording is converted to text and then evaluated by AI. '
+                  'The audio itself is not stored.',
+            ),
+            _InfoRow(
+              icon: Icons.timer_outlined,
+              text:
+                  'Up to ${AppConstants.maxRecordingDuration.inMinutes} minutes per answer',
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      ElevatedButton.icon(
+        onPressed: busy ? null : _start,
+        icon: const Icon(Icons.play_arrow_rounded),
+        label: const Text('Start Interview'),
+      ),
+    ];
+  }
+
+  List<Widget> _buildQuestion() {
     final recording = _recordState == _RecordState.recording;
     final transcribing = _recordState == _RecordState.transcribing;
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        _ProgressHeader(index: _index, total: _questions.length),
-        const SizedBox(height: 12),
-        AppCard(
-          padding: const EdgeInsets.all(20),
-          child: Text(
-            _current.questionText,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              height: 1.3,
-            ),
+    return [
+      _ProgressHeader(index: _index, total: _questions.length),
+      const SizedBox(height: 12),
+      AppCard(
+        padding: const EdgeInsets.all(20),
+        child: Text(
+          _current.questionText,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.3,
           ),
         ),
-        const SizedBox(height: 28),
-        Center(
-          child: Column(
-            children: [
-              Text(
-                formatDuration(_elapsed),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: recording ? AppColors.danger : AppColors.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+      ),
+      const SizedBox(height: 28),
+      Center(
+        child: Column(
+          children: [
+            Text(
+              formatDuration(_elapsed),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: recording ? AppColors.danger : AppColors.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              const SizedBox(height: 12),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                width: 112,
-                height: 112,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: (recording ? AppColors.danger : AppColors.primary)
-                      .withValues(alpha: recording ? 0.16 : 0.22),
-                ),
-                child: transcribing
-                    ? const CircularProgressIndicator(strokeWidth: 5)
-                    : FloatingActionButton.large(
-                        heroTag: null,
-                        elevation: 0,
-                        shape: const CircleBorder(),
-                        backgroundColor: recording
-                            ? AppColors.danger
-                            : AppColors.ink,
-                        foregroundColor: recording
-                            ? Colors.white
-                            : AppColors.primary,
-                        onPressed: busy
-                            ? null
-                            : (recording ? _stopRecording : _startRecording),
-                        tooltip: recording
-                            ? 'Stop recording'
-                            : 'Start recording',
-                        child: Icon(
-                          recording ? Icons.stop_rounded : Icons.mic_rounded,
-                          size: 40,
-                        ),
+            ),
+            const SizedBox(height: 12),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              width: 112,
+              height: 112,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: (recording ? AppColors.danger : AppColors.primary)
+                    .withValues(alpha: recording ? 0.16 : 0.22),
+              ),
+              child: transcribing
+                  ? const CircularProgressIndicator(strokeWidth: 5)
+                  : FloatingActionButton.large(
+                      heroTag: null,
+                      elevation: 0,
+                      shape: const CircleBorder(),
+                      backgroundColor: recording
+                          ? AppColors.danger
+                          : AppColors.ink,
+                      foregroundColor: recording
+                          ? Colors.white
+                          : AppColors.primary,
+                      onPressed: busy
+                          ? null
+                          : (recording ? _stopRecording : _startRecording),
+                      tooltip: recording ? 'Stop recording' : 'Start recording',
+                      child: Icon(
+                        recording ? Icons.stop_rounded : Icons.mic_rounded,
+                        size: 40,
                       ),
+                    ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              transcribing
+                  ? 'Converting your answer to text…'
+                  : recording
+                  ? 'Recording… tap to stop'
+                  : _hasTranscript
+                  ? 'Tap to record again'
+                  : 'Tap to start recording your answer',
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+      if (_micDenied) ...[
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.danger.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.danger.withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Microphone access is required to record your answer. Please enable '
+                'it in Settings > Apps > CareerMate > Permissions, then try again.',
               ),
-              const SizedBox(height: 10),
-              Text(
-                transcribing
-                    ? 'Converting your answer to text…'
-                    : recording
-                    ? 'Recording… tap to stop'
-                    : _hasTranscript
-                    ? 'Tap to record again'
-                    : 'Tap to start recording your answer',
-                style: const TextStyle(color: AppColors.textSecondary),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  OutlinedButton(
+                    onPressed: _startRecording,
+                    child: const Text('Try again'),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _confirmEnd,
+                    child: const Text('End interview'),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        if (_micDenied) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.danger.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                color: AppColors.danger.withValues(alpha: 0.25),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Microphone access is required to record your answer. Please enable '
-                  'it in Settings > Apps > CareerMate > Permissions, then try again.',
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    OutlinedButton(
-                      onPressed: _startRecording,
-                      child: const Text('Try again'),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: _confirmEnd,
-                      child: const Text('End interview'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (_hasTranscript) ...[
-          const SizedBox(height: 20),
-          TextField(
-            controller: _transcript,
-            minLines: 3,
-            maxLines: 8,
-            decoration: const InputDecoration(
-              labelText: 'Transcript',
-              helperText:
-                  'You can correct any words that were transcribed wrongly',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: busy || _recordState != _RecordState.idle
-                ? null
-                : _submitAnswer,
-            child: const Text('Submit Answer'),
-          ),
-        ],
       ],
-    );
+      if (_hasTranscript) ...[
+        const SizedBox(height: 20),
+        TextField(
+          controller: _transcript,
+          minLines: 3,
+          maxLines: 8,
+          decoration: const InputDecoration(
+            labelText: 'Transcript',
+            helperText:
+                'You can correct any words that were transcribed wrongly',
+            alignLabelWithHint: true,
+          ),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          onPressed: busy || _recordState != _RecordState.idle
+              ? null
+              : _submitAnswer,
+          child: const Text('Submit Answer'),
+        ),
+      ],
+    ];
   }
 
-  Widget _buildFeedback() {
+  List<Widget> _buildFeedback() {
     final fb = _feedback[_current.questionId]!;
     final answer = _answers[_current.questionId]!;
     final isLast = _index >= _questions.length - 1;
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        _ProgressHeader(index: _index, total: _questions.length),
-        const SizedBox(height: 12),
-        ...spaced([
-          ScoreHeaderCard(
-            score: fb.answerScore,
-            label: 'Answer score',
-            title: _current.questionText,
+    return [
+      _ProgressHeader(index: _index, total: _questions.length),
+      const SizedBox(height: 12),
+      ...spaced([
+        ScoreHeaderCard(
+          score: fb.answerScore,
+          label: 'Answer score',
+          title: _current.questionText,
+        ),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Your answer (transcript)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Text(answer.transcript),
+            ],
           ),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Your answer (transcript)',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                Text(answer.transcript),
-              ],
-            ),
-          ),
-          BulletSection(
-            title: 'Strengths',
-            items: fb.strengths,
-            tone: ResultTone.positive,
-          ),
-          BulletSection(
-            title: 'Weaknesses',
-            items: fb.weaknesses,
-            tone: ResultTone.negative,
-          ),
-          BulletSection(
-            title: 'Improvement suggestions',
-            items: fb.suggestions,
-            tone: ResultTone.info,
-          ),
-          ElevatedButton(
-            onPressed: busy ? null : _next,
-            child: Text(isLast ? 'View Overall Result' : 'Next Question'),
-          ),
-        ]),
-      ],
-    );
+        ),
+        BulletSection(
+          title: 'Strengths',
+          items: fb.strengths,
+          tone: ResultTone.positive,
+        ),
+        BulletSection(
+          title: 'Weaknesses',
+          items: fb.weaknesses,
+          tone: ResultTone.negative,
+        ),
+        BulletSection(
+          title: 'Improvement suggestions',
+          items: fb.suggestions,
+          tone: ResultTone.info,
+        ),
+        ElevatedButton(
+          onPressed: busy ? null : _next,
+          child: Text(isLast ? 'View Overall Result' : 'Next Question'),
+        ),
+      ]),
+    ];
   }
 
-  Widget _buildResult() {
+  List<Widget> _buildResult() {
     final detail = InterviewSessionDetail(
       session: _session!,
       items: [
@@ -612,35 +594,32 @@ class _InterviewScreenState extends State<InterviewScreen> with BusyStateMixin {
           ),
       ],
     );
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        InterviewResultView(detail: detail),
-        const SizedBox(height: 16),
-        ElevatedButton(
-          onPressed: _practiseAgain,
-          child: const Text('Practise Again'),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => context.go('/history'),
-                child: const Text('View History'),
-              ),
+    return [
+      InterviewResultView(detail: detail),
+      const SizedBox(height: 16),
+      ElevatedButton(
+        onPressed: _practiseAgain,
+        child: const Text('Practise Again'),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => context.go('/history'),
+              child: const Text('View History'),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => context.go('/home'),
-                child: const Text('Dashboard'),
-              ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => context.go('/home'),
+              child: const Text('Dashboard'),
             ),
-          ],
-        ),
-      ],
-    );
+          ),
+        ],
+      ),
+    ];
   }
 }
 

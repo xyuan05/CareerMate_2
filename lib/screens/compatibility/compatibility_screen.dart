@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/ai_disclaimer.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
 import '../../core/widgets/loading_overlay.dart';
-import '../../core/widgets/page_hero.dart';
+import '../../core/widgets/app_photo.dart';
 import '../../core/widgets/result_sections.dart';
 import '../../core/widgets/score_ring.dart';
 import '../../models/compatibility_result.dart';
@@ -60,125 +61,119 @@ class _CompatibilityScreenState extends State<CompatibilityScreen>
     return LoadingOverlay(
       visible: busy,
       message: busyMessage,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Compatibility Assessment')),
-        body: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const PageHero(
-                description:
-                    'Select a resume and paste the job description to see how well you match.',
-                icon: Icons.compare_arrows_rounded,
-                accent: Color(0xFF5EE0CF),
-              ),
-              const SizedBox(height: 20),
-              if (app.resumesLoaded && app.resumes.isEmpty)
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Row(
-                        children: [
-                          IconBadge(
-                            icon: Icons.upload_file_rounded,
-                            color: AppColors.resume,
-                            size: 40,
-                          ),
-                          SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'You need to upload a PDF resume before checking compatibility.',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      ElevatedButton.icon(
-                        onPressed: () => context.go('/resume'),
-                        icon: const Icon(Icons.upload_file),
-                        label: const Text('Upload Resume'),
-                      ),
-                    ],
-                  ),
-                )
-              else ...[
-                DropdownButtonFormField<String>(
-                  key: ValueKey(_resumeId),
-                  initialValue: _resumeId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Resume',
-                    prefixIcon: Icon(Icons.picture_as_pdf_outlined),
-                  ),
-                  items: app.resumes
-                      .map(
-                        (r) => DropdownMenuItem(
-                          value: r.resumeId,
+      child: Form(
+        key: _formKey,
+        child: ImmersivePage(
+          image: AppImages.compatibility,
+          eyebrow: 'AI Tool',
+          title: 'Compatibility Assessment',
+          description:
+              'Select a resume and paste the job description to see how well you match.',
+          children: [
+            if (app.resumesLoaded && app.resumes.isEmpty)
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        IconBadge(
+                          icon: Icons.upload_file_rounded,
+                          color: AppColors.resume,
+                          size: 40,
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
                           child: Text(
-                            '${r.fileName} · ${formatDate(r.uploadedAt)}',
-                            overflow: TextOverflow.ellipsis,
+                            'You need to upload a PDF resume before checking compatibility.',
                           ),
                         ),
-                      )
-                      .toList(),
-                  onChanged: busy ? null : (v) => setState(() => _resumeId = v),
-                  validator: (v) => v == null ? 'Please select a resume' : null,
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => context.go('/resume'),
-                    child: const Text('Upload a new resume'),
-                  ),
-                ),
-              ],
-              TextFormField(
-                controller: _jd,
-                minLines: 8,
-                maxLines: 14,
-                maxLength: AppConstants.maxJobDescriptionChars,
-                decoration: const InputDecoration(
-                  labelText: 'Job description',
-                  alignLabelWithHint: true,
-                  hintText:
-                      'Paste the job title, responsibilities and requirements here…',
-                  helperText:
-                      'Include the requirements section for the best result',
-                ),
-                validator: Validators.jobDescription,
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                onPressed: busy || app.resumes.isEmpty ? null : _assess,
-                icon: const Icon(Icons.compare_arrows),
-                label: const Text('Analyse Compatibility'),
-              ),
-              if (result != null) ...[
-                const SizedBox(height: 24),
-                CompatibilityResultView(result: result),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => context.go('/resume'),
-                        child: const Text('Improve Resume'),
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => context.go('/history'),
-                        child: const Text('View History'),
-                      ),
+                    const SizedBox(height: 14),
+                    ElevatedButton.icon(
+                      onPressed: () => context.go('/resume'),
+                      icon: const Icon(Icons.upload_file),
+                      label: const Text('Upload Resume'),
                     ),
                   ],
                 ),
-              ],
+              )
+            else ...[
+              DropdownButtonFormField<String>(
+                key: ValueKey(_resumeId),
+                initialValue: _resumeId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Resume',
+                  prefixIcon: Icon(Icons.picture_as_pdf_outlined),
+                ),
+                items: app.resumes
+                    .map(
+                      (r) => DropdownMenuItem(
+                        value: r.resumeId,
+                        child: Text(
+                          '${r.fileName} · ${formatDate(r.uploadedAt)}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: busy ? null : (v) => setState(() => _resumeId = v),
+                validator: (v) => v == null ? 'Please select a resume' : null,
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => context.go('/resume'),
+                  child: const Text('Upload a new resume'),
+                ),
+              ),
             ],
-          ),
+            TextFormField(
+              controller: _jd,
+              minLines: 8,
+              maxLines: 14,
+              maxLength: AppConstants.maxJobDescriptionChars,
+              decoration: const InputDecoration(
+                labelText: 'Job description',
+                alignLabelWithHint: true,
+                hintText:
+                    'Paste the job title, responsibilities and requirements here…',
+                helperText:
+                    'Include the requirements section for the best result',
+              ),
+              validator: Validators.jobDescription,
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: busy || app.resumes.isEmpty ? null : _assess,
+              icon: const Icon(Icons.compare_arrows),
+              label: const Text('Analyse Compatibility'),
+            ),
+            if (result != null) ...[
+              const SizedBox(height: 24),
+              CompatibilityResultView(result: result),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => context.go('/resume'),
+                      child: const Text('Improve Resume'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => context.go('/history'),
+                      child: const Text('View History'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
         ),
       ),
     );

@@ -31,9 +31,14 @@ class AppCard extends StatelessWidget {
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: AppColors.ink.withValues(alpha: 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: AppColors.ink.withValues(alpha: 0.06),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.03),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
@@ -41,10 +46,9 @@ class AppCard extends StatelessWidget {
         color: color ?? AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(
-            color: borderColor ?? AppColors.border,
-            width: borderColor == null ? 1 : borderWidth,
-          ),
+          side: borderColor == null
+              ? BorderSide.none
+              : BorderSide(color: borderColor!, width: borderWidth),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

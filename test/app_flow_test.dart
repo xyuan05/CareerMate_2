@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:careermate/app.dart';
+import 'package:careermate/core/errors/app_exception.dart';
 import 'package:careermate/models/app_user.dart';
 import 'package:careermate/models/compatibility_result.dart';
 import 'package:careermate/models/history_record.dart';
@@ -45,6 +46,12 @@ class FakeAuth extends AuthenticationService {
 
   @override
   String? get pendingFullName => null;
+
+  /// Whether renewing an expired login succeeds.
+  bool canRefresh = false;
+
+  @override
+  Future<bool> refreshSession() async => canRefresh;
 
   /// Simulates Supabase reporting the restored session at start-up.
   void emitInitial({required bool signedIn}) {
@@ -112,9 +119,20 @@ class FakeBackend extends CareerMateService {
     );
   }
 
+  /// When true, every call fails as an expired login (HTTP 401).
+  bool sessionExpired = false;
+
   @override
   Future<UserProfile> initialiseAccount({String fullName = ''}) async {
     calls.add('initialiseAccount');
+    if (sessionExpired) {
+      sessionExpired = false; // the next call uses the renewed token
+      onUnauthenticated?.call();
+      throw const AppException(
+        'Your session has expired. Please sign in again.',
+        reason: 'unauthenticated',
+      );
+    }
     return profile;
   }
 
@@ -123,6 +141,23 @@ class FakeBackend extends CareerMateService {
     calls.add('updateUserProfile');
     if (p.fullName.trim().isEmpty) throw Exception('Full name is required');
     return profile = p;
+  }
+
+  @override
+  Future<UserProfile> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    calls.add('uploadProfilePhoto:$mimeType');
+    return profile = profile.copyWith().withPhoto(
+      'https://example.test/photo.jpg',
+    );
+  }
+
+  @override
+  Future<UserProfile> removeProfilePhoto() async {
+    calls.add('removeProfilePhoto');
+    return profile = profile.copyWith().withPhoto(null);
   }
 
   @override
@@ -273,13 +308,18 @@ class FakeBackend extends CareerMateService {
 late FakeAuth auth;
 late FakeBackend backend;
 
-Future<void> startApp(WidgetTester tester, {bool signedIn = true}) async {
+Future<void> startApp(
+  WidgetTester tester, {
+  bool signedIn = true,
+  bool sessionExpired = false,
+  bool canRefresh = false,
+}) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
 
-  auth = FakeAuth();
-  backend = FakeBackend();
+  auth = FakeAuth()..canRefresh = canRefresh;
+  backend = FakeBackend()..sessionExpired = sessionExpired;
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -331,18 +371,6 @@ Future<void> expectShown(WidgetTester tester, String text) async {
     await scrollTo(tester, text);
   }
   expect(find.text(text).hitTestable(), findsWidgets, reason: text);
-}
-
-/// Taps the Edit/Add button of a profile section card.
-Future<void> editSection(WidgetTester tester, String title) async {
-  await expectShown(tester, title);
-  final card = find
-      .ancestor(of: find.text(title), matching: find.byType(Row))
-      .first;
-  await tester.tap(
-    find.descendant(of: card, matching: find.byType(TextButton)),
-  );
-  await settle(tester);
 }
 
 Future<void> tapTab(WidgetTester tester, String label) async {
@@ -403,7 +431,7 @@ void main() {
     await tapTab(tester, 'Profile');
     expect(find.text('Alex Tan'), findsWidgets);
 
-    await tapText(tester, 'Edit personal information');
+    await tapText(tester, 'Personal information');
     await tester.enterText(find.byType(TextFormField).last, '');
     await tapText(tester, 'Save Changes');
     expect(find.text('Full name is required'), findsOneWidget);
@@ -414,14 +442,14 @@ void main() {
     expect(backend.profile.fullName, 'Alexandra Tan');
     expect(find.text('Alexandra Tan'), findsWidgets);
 
-    await editSection(tester, 'Experience'); // empty, shows Add
+    await tapText(tester, 'Experience'); // row opens its editor
     await tester.enterText(find.byType(TextFormField).last, 'Intern at Acme');
     await tapText(tester, 'Save Changes');
     expect(backend.profile.experience, 'Intern at Acme');
     await expectShown(tester, 'Intern at Acme');
 
     // Skills: tap a suggestion chip, then save.
-    await editSection(tester, 'Skills');
+    await tapText(tester, 'Skills');
     await tapText(tester, '+ SQL');
     await tapText(tester, 'Save Changes');
     expect(backend.profile.skills, ['Flutter', 'Python', 'SQL']);
@@ -547,4 +575,60 @@ void main() {
     expect(backend.accountDeleted, isTrue);
     expect(find.text('Welcome back'), findsOneWidget);
   });
+
+  testWidgets('an expired token is renewed and the dashboard reloads', (
+    tester,
+  ) async {
+    await startApp(tester, sessionExpired: true, canRefresh: true);
+    expect(find.text('Hello, Alex!'), findsOneWidget);
+    expect(backend.calls.where((c) => c == 'initialiseAccount').length, 2);
+  });
+
+  testWidgets('an expired login returns to the login screen', (tester) async {
+    await startApp(tester, sessionExpired: true);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(auth.currentUser, isNull);
+  });
+
+  testWidgets('a profile photo can be removed from the profile (photo)', (
+    tester,
+  ) async {
+    await startApp(tester);
+    backend.profile = backend.profile.withPhoto('https://example.test/p.jpg');
+    final app = tester.element(find.byType(Scaffold).first).read<AppState>();
+    await app.loadAccount();
+    await settle(tester);
+    await tapTab(tester, 'Profile');
+
+    await tester.tap(find.byTooltip('Change profile photo'));
+    await settle(tester);
+    expect(find.text('Choose a new photo'), findsOneWidget);
+    await tapText(tester, 'Remove photo');
+    expect(backend.calls, contains('removeProfilePhoto'));
+    expect(app.profile.photoUrl, isNull);
+    expect(find.text('Profile photo removed'), findsOneWidget);
+  });
+
+  testWidgets('uploading a photo updates the profile (photo)', (tester) async {
+    await startApp(tester);
+    final app = tester.element(find.byType(Scaffold).first).read<AppState>();
+    await app.uploadProfilePhoto(
+      bytes: Uint8List.fromList([0xff, 0xd8, 0xff, 1]),
+      mimeType: 'image/jpeg',
+    );
+    expect(backend.calls, contains('uploadProfilePhoto:image/jpeg'));
+    expect(app.profile.photoUrl, 'https://example.test/photo.jpg');
+  });
+}
+
+extension on UserProfile {
+  UserProfile withPhoto(String? url) => UserProfile(
+    fullName: fullName,
+    education: education,
+    skills: skills,
+    experience: experience,
+    careerInterests: careerInterests,
+    preferredJobRoles: preferredJobRoles,
+    photoUrl: url,
+  );
 }

@@ -5,13 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/immersive_page.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/ai_disclaimer.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/feedback_widgets.dart';
 import '../../core/widgets/loading_overlay.dart';
-import '../../core/widgets/page_hero.dart';
+import '../../core/widgets/app_photo.dart';
 import '../../core/widgets/result_sections.dart';
 import '../../core/widgets/score_ring.dart';
 import '../../models/resume.dart';
@@ -65,8 +66,9 @@ class _ResumeScreenState extends State<ResumeScreen> with BusyStateMixin {
       () => app.uploadResume(fileName: file.name, bytes: bytes),
       successMessage: 'Resume uploaded successfully',
     );
-    if (resume != null && mounted)
+    if (resume != null && mounted) {
       setState(() => _selectedId = resume.resumeId);
+    }
   }
 
   Future<void> _analyse(Resume resume) async {
@@ -94,8 +96,9 @@ class _ResumeScreenState extends State<ResumeScreen> with BusyStateMixin {
       () => app.deleteResume(resume.resumeId),
       successMessage: 'Resume deleted',
     );
-    if (mounted && _selectedId == resume.resumeId)
+    if (mounted && _selectedId == resume.resumeId) {
       setState(() => _selectedId = null);
+    }
   }
 
   @override
@@ -106,91 +109,78 @@ class _ResumeScreenState extends State<ResumeScreen> with BusyStateMixin {
     return LoadingOverlay(
       visible: busy,
       message: busyMessage,
-      child: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: RefreshIndicator(
-            onRefresh: app.refreshResumes,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              children: [
-                const TabTitle(title: 'Resume Analysis'),
-                const PageHero(
-                  description:
-                      'Upload your resume in PDF format. CareerMate will extract the text and '
-                      'use AI to score it and suggest improvements.',
-                  icon: Icons.description_outlined,
-                  accent: Color(0xFFA5A5FF),
-                ),
-                const SizedBox(height: 16),
-                _UploadCard(
+      child: ImmersivePage(
+        image: AppImages.resume,
+        eyebrow: 'Resume',
+        title: 'Resume Analysis',
+        description:
+            'Upload your resume in PDF format. CareerMate will extract the text and '
+            'use AI to score it and suggest improvements.',
+        onRefresh: app.refreshResumes,
+        children: [
+          _UploadCard(
+            busy: busy,
+            error: _fileError,
+            lastSelected: _lastSelected,
+            onPick: _pickAndUpload,
+          ),
+          const SizedBox(height: 24),
+          const SectionHeader(title: 'My resumes'),
+          if (!app.resumesLoaded)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (app.resumes.isEmpty)
+            const EmptyState(
+              icon: Icons.description_outlined,
+              message: 'You have not uploaded a resume yet.',
+            )
+          else
+            ...app.resumes.map(
+              (r) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ResumeTile(
+                  resume: r,
+                  selected: r.resumeId == _selectedId,
                   busy: busy,
-                  error: _fileError,
-                  lastSelected: _lastSelected,
-                  onPick: _pickAndUpload,
+                  onAnalyse: () => _analyse(r),
+                  onDelete: () => _delete(r),
                 ),
-                const SizedBox(height: 24),
-                const SectionHeader(title: 'My resumes'),
-                if (!app.resumesLoaded)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                else if (app.resumes.isEmpty)
-                  const EmptyState(
-                    icon: Icons.description_outlined,
-                    message: 'You have not uploaded a resume yet.',
-                  )
-                else
-                  ...app.resumes.map(
-                    (r) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _ResumeTile(
-                        resume: r,
-                        selected: r.resumeId == _selectedId,
-                        busy: busy,
-                        onAnalyse: () => _analyse(r),
-                        onDelete: () => _delete(r),
-                      ),
-                    ),
+              ),
+            ),
+          if (analysis != null) ...[
+            const SizedBox(height: 20),
+            ResumeAnalysisView(analysis: analysis),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            final resume = app.resumes
+                                .where((r) => r.resumeId == analysis.resumeId)
+                                .firstOrNull;
+                            if (resume != null) _analyse(resume);
+                          },
+                    child: const Text('Analyse Again'),
                   ),
-                if (analysis != null) ...[
-                  const SizedBox(height: 20),
-                  ResumeAnalysisView(analysis: analysis),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: busy
-                              ? null
-                              : () {
-                                  final resume = app.resumes
-                                      .where(
-                                        (r) => r.resumeId == analysis.resumeId,
-                                      )
-                                      .firstOrNull;
-                                  if (resume != null) _analyse(resume);
-                                },
-                          child: const Text('Analyse Again'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => context.go('/history'),
-                          child: const Text('View History'),
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => context.go('/history'),
+                    child: const Text('View History'),
                   ),
-                ],
+                ),
               ],
             ),
-          ),
-        ),
+          ],
+        ],
       ),
     );
   }
